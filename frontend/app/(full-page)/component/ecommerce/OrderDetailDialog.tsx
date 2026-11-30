@@ -4,24 +4,28 @@ import React, { useState, useEffect } from 'react';
 import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import { Dropdown } from 'primereact/dropdown';
+import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
 import { Tag } from 'primereact/tag';
-import { DataTable } from 'primereact/datatable';
-import { Column } from 'primereact/column';
 import {
   Package,
   User,
   MapPin,
-  Clock,
   AlertCircle,
   Truck,
   CheckCircle2,
   FileText,
   Image as ImageIcon,
+  Copy,
+  Check,
+  CreditCard,
+  Calendar,
+  ExternalLink,
+  ShieldCheck,
 } from 'lucide-react';
 import { EcommerceOrder, EcommerceOrderItem, OrderStatus, PaymentStatus } from '@/types/ecommerce';
 import { ecommerceService } from '@/app/api/ecommerce/ecommerceService';
-import { formatRupiah, extractErrorMessage } from '@/app/api/ecommerce/client';
+import { formatRupiah, extractErrorMessage, getImageUrl } from '@/app/api/ecommerce/client';
 import { OrderStatusTimeline } from './OrderStatusTimeline';
 
 interface OrderDetailDialogProps {
@@ -101,13 +105,13 @@ export const getOrderStatusSeverity = (
 export const getOrderStatusLabel = (status: string): string => {
   switch (status) {
     case 'pending':
-      return 'Menunggu Konfirmasi';
+      return 'Menunggu';
     case 'confirmed':
       return 'Dikonfirmasi';
     case 'processing':
-      return 'Sedang Diproses';
+      return 'Diproses';
     case 'shipped':
-      return 'Sedang Dikirim';
+      return 'Dikirim';
     case 'completed':
       return 'Selesai';
     case 'cancelled':
@@ -115,6 +119,33 @@ export const getOrderStatusLabel = (status: string): string => {
     default:
       return status;
   }
+};
+
+const formatOrderDate = (dateString?: string) => {
+  if (!dateString) return '-';
+  try {
+    const d = new Date(dateString);
+    return new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(d);
+  } catch {
+    return dateString;
+  }
+};
+
+const formatEtdDisplay = (etd?: string | null): string => {
+  if (!etd || etd.trim() === '' || etd.toLowerCase() === 'null') {
+    return 'Belum tersedia';
+  }
+  const clean = etd.trim();
+  if (/hari/i.test(clean)) {
+    return clean;
+  }
+  return `${clean} hari`;
 };
 
 export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
@@ -131,11 +162,22 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // Manual Resi (Tracking Number) State
+  const [trackingNumber, setTrackingNumber] = useState<string>('');
+  const [trackingError, setTrackingError] = useState<string | null>(null);
+  const [trackingSuccess, setTrackingSuccess] = useState<string | null>(null);
+  const [isSavingTracking, setIsSavingTracking] = useState<boolean>(false);
+  const [isCopied, setIsCopied] = useState<boolean>(false);
+
   useEffect(() => {
     if (order) {
       setSelectedStatus(order.status);
       setAdminNotes(order.notes || '');
       setSelectedPaymentStatus(order.payment_status || 'unpaid');
+      setTrackingNumber(order.tracking_number || '');
+      setTrackingError(null);
+      setTrackingSuccess(null);
+      setIsCopied(false);
       setErrorMessage(null);
       setSuccessMessage(null);
     }
@@ -143,6 +185,60 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
 
   if (!order) return null;
 
+  // Handle manual tracking number save (independent of status)
+  const handleSaveTrackingNumber = async () => {
+    setTrackingError(null);
+    setTrackingSuccess(null);
+    const cleaned = trackingNumber.trim();
+
+    if (!cleaned) {
+      setTrackingError('Nomor resi tidak boleh kosong.');
+      return;
+    }
+
+    if (cleaned.length < 3) {
+      setTrackingError('Nomor resi minimal 3 karakter.');
+      return;
+    }
+
+    if (cleaned.length > 100) {
+      setTrackingError('Nomor resi maksimal 100 karakter.');
+      return;
+    }
+
+    const validPattern = /^[A-Za-z0-9\-_\s]+$/;
+    if (!validPattern.test(cleaned)) {
+      setTrackingError(
+        'Nomor resi hanya boleh berisi huruf, angka, spasi, tanda hubung (-), atau garis bawah (_).'
+      );
+      return;
+    }
+
+    setIsSavingTracking(true);
+    try {
+      const updated = await ecommerceService.updateTrackingNumber(order.id, cleaned);
+      setTrackingSuccess(
+        order.tracking_number
+          ? 'Nomor resi berhasil diperbarui.'
+          : 'Nomor resi berhasil disimpan.'
+      );
+      setTrackingNumber(updated.tracking_number || cleaned);
+      onOrderUpdated(updated);
+    } catch (err: unknown) {
+      setTrackingError(extractErrorMessage(err));
+    } finally {
+      setIsSavingTracking(false);
+    }
+  };
+
+  const handleCopyTrackingNumber = () => {
+    if (!order.tracking_number) return;
+    navigator.clipboard.writeText(order.tracking_number);
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  // Handle order status update
   const handleUpdateStatus = async () => {
     setIsUpdating(true);
     setErrorMessage(null);
@@ -163,6 +259,7 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
     }
   };
 
+  // Handle payment status update
   const handleUpdatePaymentStatus = async () => {
     setIsUpdatingPayment(true);
     setErrorMessage(null);
@@ -184,19 +281,48 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
     }
   };
 
+  // ── Custom Header ──────────────────────────────────────────────────────────
+  // Compact header: icon (36×36) | order-number+date | badges | close (auto)
   const headerElement = (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full pr-6">
-      <div className="flex items-center gap-2">
-        <Package className="w-5 h-5 text-pink-600" />
-        <span className="font-bold text-lg font-mono text-gray-800">
-          {order.order_number}
-        </span>
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 w-full"
+      style={{ paddingRight: '2.5rem' /* clear the PrimeReact × button */ }}
+    >
+      {/* Icon */}
+      <div
+        className="rounded-lg bg-pink-50 border border-pink-200 flex items-center justify-center text-pink-600 shrink-0"
+        style={{ width: 36, height: 36 }}
+      >
+        <Package style={{ width: 18, height: 18 }} />
       </div>
-      <Tag
-        value={getOrderStatusLabel(order.status)}
-        severity={getOrderStatusSeverity(order.status)}
-        className="text-xs px-3 py-1 font-semibold"
-      />
+
+      {/* Order number + date */}
+      <div className="min-w-0 flex-1">
+        <p
+          className="font-mono font-bold text-gray-900 leading-tight truncate"
+          style={{ fontSize: '0.9375rem', margin: 0 }}
+        >
+          {order.order_number}
+        </p>
+        <div className="flex items-center gap-1 text-gray-400" style={{ fontSize: '0.6875rem', marginTop: 1 }}>
+          <Calendar style={{ width: 11, height: 11 }} />
+          <span>{formatOrderDate(order.created_at)}</span>
+        </div>
+      </div>
+
+      {/* Status badges — compact */}
+      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+        <Tag
+          value={getOrderStatusLabel(order.status)}
+          severity={getOrderStatusSeverity(order.status)}
+          style={{ fontSize: '0.6875rem', padding: '2px 8px', lineHeight: '1.4', fontWeight: 600 }}
+        />
+        <Tag
+          value={getPaymentStatusLabel(order.payment_status || 'unpaid')}
+          severity={getPaymentStatusSeverity(order.payment_status || 'unpaid')}
+          style={{ fontSize: '0.6875rem', padding: '2px 8px', lineHeight: '1.4', fontWeight: 600 }}
+        />
+      </div>
     </div>
   );
 
@@ -204,311 +330,671 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
     <Dialog
       header={headerElement}
       visible={visible}
-      style={{ width: '90vw', maxWidth: '850px' }}
+      style={{ width: '90vw', maxWidth: '1100px', maxHeight: '85vh' }}
       modal
       onHide={onHide}
-      className="p-fluid"
+      className="p-fluid order-detail-dialog"
+      contentClassName="order-detail-content"
+      contentStyle={{
+        background: '#f9fafb',
+        padding: '16px',
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        maxHeight: 'calc(85vh - 70px)',
+      }}
     >
-      <div className="space-y-6 pt-2">
-        {/* Alerts */}
+      {/* ── Inject scoped CSS resets to tame PrimeReact + global SCSS conflicts ── */}
+      <style>{`
+        /* Prevent h4 global margin bleeding into modal cards */
+        .order-detail-content h4 {
+          margin: 0;
+          font-size: inherit;
+          font-weight: inherit;
+          color: inherit;
+          line-height: inherit;
+        }
+        /* Clip the dialog header so it never causes overflow */
+        .order-detail-dialog .p-dialog-header {
+          padding: 12px 16px;
+          overflow: hidden;
+          border-bottom: 1px solid #f3f4f6;
+        }
+        /* Reset PrimeReact Tag to fit inline */
+        .order-detail-dialog .p-tag {
+          display: inline-flex;
+          align-items: center;
+          white-space: nowrap;
+          max-width: none;
+          flex-shrink: 0;
+        }
+        /* Prevent PrimeReact Dropdown / InputText from bursting grid */
+        .order-detail-content .p-dropdown,
+        .order-detail-content .p-inputtext,
+        .order-detail-content .p-inputtextarea {
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+        /* Prevent grid children from forcing horizontal overflow */
+        .order-detail-content * {
+          box-sizing: border-box;
+          min-width: 0;
+        }
+        /* Remove PrimeReact button default min-width if it inflates layout */
+        .order-detail-content .p-button {
+          min-width: 0;
+        }
+      `}</style>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+
+        {/* ── Global Alert Messages ─────────────────────────────────────────── */}
         {errorMessage && (
-          <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-            <span>{errorMessage}</span>
+          <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl" style={{ fontSize: '0.75rem' }}>
+            <AlertCircle style={{ width: 15, height: 15, flexShrink: 0 }} />
+            <span className="font-medium">{errorMessage}</span>
           </div>
         )}
         {successMessage && (
-          <div className="p-3 bg-green-50 border border-green-200 text-green-700 text-xs rounded-lg flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" />
-            <span>{successMessage}</span>
+          <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl" style={{ fontSize: '0.75rem' }}>
+            <CheckCircle2 style={{ width: 15, height: 15, flexShrink: 0 }} />
+            <span className="font-medium">{successMessage}</span>
           </div>
         )}
 
-        {/* Status Timeline */}
-        <OrderStatusTimeline currentStatus={order.status} />
+        {/* ── Order Status Timeline ─────────────────────────────────────────── */}
+        <div className="bg-white rounded-xl border border-gray-200" style={{ padding: '12px 16px' }}>
+          <OrderStatusTimeline currentStatus={order.status} />
+        </div>
 
-        {/* Customer & Shipping Information Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Customer Info Card */}
-          <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-gray-600 uppercase tracking-wider pb-1 border-b border-gray-200">
-              <User className="w-4 h-4 text-pink-600" />
-              <span>Informasi Pelanggan</span>
+        {/* ── Two-Column Grid 60/40 ─────────────────────────────────────────── */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0,3fr) minmax(0,2fr)',
+            gap: 16,
+            alignItems: 'start',
+          }}
+          className="order-detail-grid"
+        >
+          {/* ════════════════════════════════════════════════════════════════
+              LEFT COLUMN (60%): Items · Payment · Transfer Proof · Notes
+              ════════════════════════════════════════════════════════════════ */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+
+            {/* ── Section: Item Pesanan ─────────────────────────────────────── */}
+            <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+              {/* Section header */}
+              <div
+                className="flex items-center justify-between border-b border-gray-100"
+                style={{ padding: '10px 14px', background: '#fafafa' }}
+              >
+                <div className="flex items-center gap-2" style={{ fontSize: '0.6875rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  <Package style={{ width: 14, height: 14, color: '#db2777' }} />
+                  <span>Item Pesanan</span>
+                  <span style={{ fontSize: '0.6875rem', fontWeight: 600, color: '#be185d', background: '#fce7f3', padding: '1px 7px', borderRadius: 99 }}>
+                    {order.items?.length || 0} produk
+                  </span>
+                </div>
+                <span style={{ fontSize: '0.6875rem', color: '#6b7280', fontWeight: 500 }}>
+                  Qty: {order.items?.reduce((acc, it) => acc + (it.quantity || 1), 0) || 0}
+                </span>
+              </div>
+
+              {/* Product list */}
+              <div style={{ divideColor: '#f3f4f6' }}>
+                {order.items && order.items.length > 0 ? (
+                  order.items.map((item: EcommerceOrderItem, idx: number) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-3"
+                      style={{
+                        padding: '10px 14px',
+                        borderTop: idx > 0 ? '1px solid #f3f4f6' : undefined,
+                      }}
+                    >
+                      {/* Thumbnail — fixed 56×56, never grows */}
+                      <div
+                        style={{
+                          width: 56,
+                          height: 56,
+                          borderRadius: 10,
+                          background: '#f3f4f6',
+                          border: '1px solid #e5e7eb',
+                          overflow: 'hidden',
+                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {item.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={getImageUrl(item.image_url)}
+                            alt={item.product_name}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                        ) : (
+                          <Package style={{ width: 20, height: 20, color: '#f472b6' }} />
+                        )}
+                      </div>
+
+                      {/* Product details */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p
+                          style={{
+                            fontWeight: 600,
+                            color: '#111827',
+                            fontSize: '0.8125rem',
+                            margin: 0,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {item.product_name}
+                        </p>
+                        <div className="flex items-center flex-wrap gap-1.5" style={{ marginTop: 3 }}>
+                          {item.variant_name && (
+                            <span style={{ fontSize: '0.6875rem', fontWeight: 500, color: '#be185d', background: '#fdf2f8', padding: '1px 6px', borderRadius: 4, border: '1px solid #fbcfe8' }}>
+                              {item.variant_name}
+                            </span>
+                          )}
+                          {item.sku && (
+                            <span style={{ fontSize: '0.6875rem', fontFamily: 'monospace', color: '#9ca3af' }}>
+                              {item.sku}
+                            </span>
+                          )}
+                        </div>
+                        <p style={{ fontSize: '0.75rem', color: '#6b7280', margin: '3px 0 0 0' }}>
+                          {formatRupiah(item.unit_price)}{' '}
+                          <strong style={{ color: '#374151' }}>× {item.quantity}</strong>
+                        </p>
+                      </div>
+
+                      {/* Subtotal */}
+                      <div style={{ flexShrink: 0, textAlign: 'right' }}>
+                        <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.8125rem', color: '#111827' }}>
+                          {formatRupiah(item.subtotal)}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div style={{ padding: 24, textAlign: 'center', fontSize: '0.75rem', color: '#6b7280' }}>
+                    Tidak ada item dalam pesanan ini.
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="text-sm space-y-1 pt-1">
-              <div>
-                <span className="text-xs text-gray-500 block">Nama Akun</span>
-                <span className="font-semibold text-gray-800">
+
+            {/* ── Section: Informasi Pembayaran ────────────────────────────── */}
+            <div className="bg-white border border-gray-200 rounded-xl" style={{ padding: '16px' }}>
+              {/* Header */}
+              <div className="flex items-center justify-between" style={{ paddingBottom: 12, marginBottom: 12, borderBottom: '1px solid #f3f4f6' }}>
+                <div className="flex items-center gap-2" style={{ fontSize: '0.75rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  <CreditCard style={{ width: 14, height: 14, color: '#db2777' }} />
+                  <span>Informasi Pembayaran</span>
+                </div>
+                <Tag
+                  value={getPaymentStatusLabel(order.payment_status || 'unpaid')}
+                  severity={getPaymentStatusSeverity(order.payment_status || 'unpaid')}
+                  style={{ fontSize: '0.6875rem', padding: '2px 9px', lineHeight: '1.5', fontWeight: 600 }}
+                />
+              </div>
+
+              {/* Payment method */}
+              <div
+                className="flex items-center justify-between"
+                style={{
+                  fontSize: '0.8125rem',
+                  background: '#f9fafb',
+                  border: '1px solid #e5e7eb',
+                  borderRadius: 8,
+                  padding: '10px 12px',
+                  marginBottom: 14,
+                }}
+              >
+                <span style={{ color: '#6b7280' }}>Metode Pembayaran</span>
+                <span style={{ fontWeight: 700, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  {order.payment_method?.replace('_', ' ') || 'Transfer Bank (Manual)'}
+                </span>
+              </div>
+
+              {/* Pricing breakdown — increased gap & font size */}
+              <div style={{ fontSize: '0.8125rem', color: '#4b5563', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div className="flex justify-between items-center">
+                  <span>Subtotal Produk</span>
+                  <span style={{ fontFamily: 'monospace', fontWeight: 500, color: '#111827', fontSize: '0.875rem' }}>
+                    {formatRupiah(order.subtotal)}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span>Ongkos Kirim ({order.shipping_courier || order.shipping_method || 'Kurir'})</span>
+                  <span style={{ fontFamily: 'monospace', fontWeight: 500, color: '#111827', fontSize: '0.875rem' }}>
+                    {order.shipping_cost > 0 ? formatRupiah(order.shipping_cost) : 'Rp 0'}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center" style={{ color: '#9ca3af' }}>
+                  <span>Diskon</span>
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>Rp 0</span>
+                </div>
+
+                {/* Total — prominent separator + larger font */}
+                <div
+                  className="flex items-center justify-between"
+                  style={{
+                    paddingTop: 12,
+                    marginTop: 2,
+                    borderTop: '2px solid #f3f4f6',
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#111827' }}>Total Pembayaran</span>
+                  <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: '1.125rem', color: '#db2777' }}>
+                    {formatRupiah(order.total)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Transfer proof — extra top spacing */}
+              {order.transfer_proof_url && (
+                <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #f3f4f6' }}>
+                  <div className="flex items-center justify-between" style={{ marginBottom: 10 }}>
+                    <span className="flex items-center gap-1.5" style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#1d4ed8' }}>
+                      <ImageIcon style={{ width: 14, height: 14, color: '#2563eb' }} />
+                      Bukti Transfer Pelanggan
+                    </span>
+                    <a
+                      href={order.transfer_proof_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 hover:underline"
+                      style={{ fontSize: '0.75rem', color: '#2563eb' }}
+                    >
+                      Buka Penuh <ExternalLink style={{ width: 12, height: 12 }} />
+                    </a>
+                  </div>
+                  {/* Image container — never wider than parent, max 220px tall */}
+                  <div
+                    style={{
+                      background: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      borderRadius: 10,
+                      padding: 8,
+                      display: 'flex',
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={order.transfer_proof_url}
+                      alt="Bukti transfer pelanggan"
+                      style={{
+                        maxWidth: '100%',
+                        maxHeight: 220,
+                        width: 'auto',
+                        height: 'auto',
+                        objectFit: 'contain',
+                        borderRadius: 6,
+                        border: '1px solid #bfdbfe',
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Update payment status */}
+              <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #f3f4f6' }}>
+                <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#374151', display: 'block', marginBottom: 8 }}>
+                  Verifikasi / Ubah Status Pembayaran
+                </label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 8, alignItems: 'center' }}>
+                  <Dropdown
+                    value={selectedPaymentStatus}
+                    options={PAYMENT_STATUS_OPTIONS}
+                    onChange={(e) => setSelectedPaymentStatus(e.value)}
+                    placeholder="Pilih Status Pembayaran"
+                    className="w-full"
+                    style={{ fontSize: '0.8125rem' }}
+                  />
+                  {/* Green solid button — overrides PrimeReact outlined via inline style */}
+                  <button
+                    type="button"
+                    onClick={handleUpdatePaymentStatus}
+                    disabled={isUpdatingPayment || selectedPaymentStatus === (order.payment_status || 'unpaid')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      height: 40,
+                      padding: '0 16px',
+                      borderRadius: 8,
+                      fontSize: '0.8125rem',
+                      fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      cursor:
+                        isUpdatingPayment || selectedPaymentStatus === (order.payment_status || 'unpaid')
+                          ? 'not-allowed'
+                          : 'pointer',
+                      background:
+                        isUpdatingPayment || selectedPaymentStatus === (order.payment_status || 'unpaid')
+                          ? '#bbf7d0'
+                          : '#16a34a',
+                      color:
+                        isUpdatingPayment || selectedPaymentStatus === (order.payment_status || 'unpaid')
+                          ? '#15803d'
+                          : '#ffffff',
+                      border:
+                        isUpdatingPayment || selectedPaymentStatus === (order.payment_status || 'unpaid')
+                          ? '1.5px solid #86efac'
+                          : '1.5px solid #15803d',
+                      opacity:
+                        isUpdatingPayment || selectedPaymentStatus === (order.payment_status || 'unpaid')
+                          ? 0.7
+                          : 1,
+                      transition: 'background 0.15s, opacity 0.15s',
+                    }}
+                  >
+                    {isUpdatingPayment ? (
+                      <>
+                        <i className="pi pi-spin pi-spinner" style={{ fontSize: '0.75rem' }} />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <i className="pi pi-check" style={{ fontSize: '0.75rem' }} />
+                        <span>Perbarui</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* ── Section: Catatan Pelanggan ────────────────────────────────── */}
+            {order.notes && (
+              <div
+                className="flex gap-2 items-start rounded-xl border border-amber-200"
+                style={{ padding: '12px 14px', background: '#fffbeb' }}
+              >
+                <FileText style={{ width: 14, height: 14, color: '#b45309', flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  <p style={{ fontSize: '0.6875rem', fontWeight: 700, color: '#78350f', margin: '0 0 4px 0', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    Catatan Pelanggan
+                  </p>
+                  <p style={{ fontSize: '0.75rem', color: '#451a03', fontStyle: 'italic', lineHeight: 1.5, margin: 0 }}>
+                    &ldquo;{order.notes}&rdquo;
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* ════════════════════════════════════════════════════════════════
+              RIGHT COLUMN (40%): Customer · Address · Shipping · Status Mgmt
+              ════════════════════════════════════════════════════════════════ */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+
+            {/* ── Section: Informasi Pelanggan & Alamat ─────────────────────── */}
+            <div className="bg-white border border-gray-200 rounded-xl" style={{ padding: '14px' }}>
+              <div className="flex items-center gap-2" style={{ paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid #f3f4f6', fontSize: '0.75rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <User style={{ width: 14, height: 14, color: '#db2777' }} />
+                <span>Informasi Pelanggan</span>
+              </div>
+
+              {/* Customer name */}
+              <div style={{ marginBottom: 10 }}>
+                <span style={{ fontSize: '0.6875rem', color: '#9ca3af', display: 'block', marginBottom: 2 }}>Nama Pelanggan</span>
+                <span style={{ fontWeight: 600, color: '#111827', fontSize: '0.9375rem' }}>
                   {order.customer?.name || order.shipping_name}
                 </span>
               </div>
-              <div>
-                <span className="text-xs text-gray-500 block">Email</span>
-                <span className="text-gray-700">
-                  {order.customer?.email || '-'}
-                </span>
-              </div>
-              <div>
-                <span className="text-xs text-gray-500 block">WhatsApp / Telepon</span>
-                <span className="text-gray-700 font-mono text-xs">
-                  {order.shipping_whatsapp || order.customer?.phone || '-'}
-                </span>
-              </div>
-            </div>
-          </div>
 
-          {/* Shipping Info Card */}
-          <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-gray-600 uppercase tracking-wider pb-1 border-b border-gray-200">
-              <MapPin className="w-4 h-4 text-pink-600" />
-              <span>Alamat Pengiriman</span>
-            </div>
-            <div className="text-sm space-y-1 pt-1">
-              <div>
-                <span className="text-xs text-gray-500 block">Penerima</span>
-                <span className="font-semibold text-gray-800">
-                  {order.shipping_name} ({order.shipping_whatsapp})
-                </span>
-              </div>
-              <div>
-                <span className="text-xs text-gray-500 block">Alamat Lengkap</span>
-                <span className="text-gray-700 text-xs leading-relaxed block">
-                  {order.shipping_address}, {order.shipping_kecamatan},{' '}
-                  {order.shipping_city}, {order.shipping_province}{' '}
-                  {order.shipping_postal_code}
-                </span>
-              </div>
-              <div>
-                <span className="text-xs text-gray-500 block">Ekspedisi</span>
-                <span className="font-medium text-gray-700 uppercase">
-                  {order.shipping_method}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Order Items Table Snapshot */}
-        <div className="border border-gray-200 rounded-xl overflow-hidden">
-          <div className="bg-gray-50 px-4 py-2.5 border-b border-gray-200 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold text-gray-700 uppercase tracking-wider">
-              <Package className="w-4 h-4 text-pink-600" />
-              <span>Item Pesanan ({order.items?.length || 0})</span>
-            </div>
-            <span className="text-xs text-gray-500 flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5" />
-              {new Date(order.created_at).toLocaleString('id-ID')}
-            </span>
-          </div>
-
-          <DataTable
-            value={order.items || []}
-            responsiveLayout="scroll"
-            className="p-datatable-sm"
-            emptyMessage="Tidak ada item dalam pesanan ini."
-          >
-            <Column
-              header="Produk"
-              body={(item: EcommerceOrderItem) => (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <div>
-                  <span className="font-semibold text-gray-800 block">
-                    {item.product_name}
+                  <span style={{ fontSize: '0.6875rem', color: '#9ca3af', display: 'block', marginBottom: 2 }}>Email</span>
+                  <span style={{ color: '#374151', fontSize: '0.8125rem', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', whiteSpace: 'nowrap' }}>
+                    {order.customer?.email || '-'}
                   </span>
-                  {item.variant_name && (
-                    <span className="text-xs text-pink-600 font-medium">
-                      Varian: {item.variant_name}
+                </div>
+                <div>
+                  <span style={{ fontSize: '0.6875rem', color: '#9ca3af', display: 'block', marginBottom: 2 }}>WhatsApp / Telepon</span>
+                  <span style={{ fontFamily: 'monospace', fontWeight: 500, color: '#111827', fontSize: '0.8125rem' }}>
+                    {order.shipping_whatsapp || order.customer?.phone || '-'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Shipping address */}
+              <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #f3f4f6' }}>
+                <div className="flex items-center gap-1.5" style={{ fontSize: '0.6875rem', fontWeight: 600, color: '#4b5563', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 8 }}>
+                  <MapPin style={{ width: 12, height: 12, color: '#db2777' }} />
+                  <span>Alamat Pengiriman</span>
+                </div>
+                <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 12px', fontSize: '0.8125rem', color: '#374151', lineHeight: 1.6 }}>
+                  <p style={{ fontWeight: 600, color: '#111827', margin: '0 0 4px 0' }}>
+                    {order.shipping_name}
+                    {order.shipping_whatsapp ? ` (${order.shipping_whatsapp})` : ''}
+                  </p>
+                  <p style={{ margin: '0 0 2px 0' }}>{order.shipping_address}</p>
+                  <p style={{ margin: '0 0 2px 0' }}>
+                    {[order.shipping_kecamatan, order.shipping_city, order.shipping_province]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                  <p style={{ margin: 0 }}>
+                    <span style={{ color: '#6b7280' }}>Kode Pos: </span>
+                    <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#111827' }}>
+                      {order.shipping_postal_code || order.shipping_address_snapshot?.postal_code || '-'}
                     </span>
-                  )}
-                  {item.sku && (
-                    <span className="text-[11px] text-gray-400 block font-mono">
-                      SKU: {item.sku}
-                    </span>
-                  )}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* ── Section: Informasi & Resi Pengiriman ─────────────────────── */}
+            <div className="bg-white border border-gray-200 rounded-xl" style={{ padding: '14px' }}>
+              <div className="flex items-center justify-between" style={{ paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid #f3f4f6' }}>
+                <div className="flex items-center gap-2" style={{ fontSize: '0.75rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  <Truck style={{ width: 14, height: 14, color: '#db2777' }} />
+                  <span>Informasi & Resi Pengiriman</span>
+                </div>
+                {order.tracking_number && (
+                  <span style={{ fontSize: '0.625rem', fontWeight: 700, color: '#be185d', background: '#fdf2f8', border: '1px solid #fbcfe8', padding: '2px 8px', borderRadius: 99 }}>
+                    Resi Aktif
+                  </span>
+                )}
+              </div>
+
+              {/* Courier / Service / ETD */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
+                <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '8px 10px' }}>
+                  <span style={{ fontSize: '0.625rem', color: '#9ca3af', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>Ekspedisi</span>
+                  <span style={{ fontWeight: 700, color: '#111827', fontSize: '0.75rem', textTransform: 'uppercase' }}>
+                    {order.shipping_courier || order.shipping_method || 'Ekspedisi'}
+                  </span>
+                </div>
+                <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '8px 10px', minWidth: 0 }}>
+                  <span style={{ fontSize: '0.625rem', color: '#9ca3af', textTransform: 'uppercase', display: 'block', marginBottom: 2 }}>Layanan</span>
+                  <span style={{ fontWeight: 600, color: '#111827', fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
+                    {order.shipping_service || 'Reguler'}
+                  </span>
+                </div>
+                <div style={{ gridColumn: '1/-1', background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '8px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.75rem', color: '#6b7280' }}>Estimasi Tiba</span>
+                  <span style={{ fontWeight: 600, color: '#be185d', fontSize: '0.75rem' }}>
+                    {formatEtdDisplay(order.shipping_etd)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Resi alerts */}
+              {trackingError && (
+                <div className="flex items-center gap-2 rounded-lg border border-red-200" style={{ background: '#fef2f2', padding: '8px 10px', marginBottom: 8, fontSize: '0.75rem', color: '#b91c1c' }}>
+                  <AlertCircle style={{ width: 13, height: 13, flexShrink: 0 }} />
+                  <span>{trackingError}</span>
                 </div>
               )}
-            />
-            <Column
-              header="Harga"
-              body={(item: EcommerceOrderItem) => (
-                <span className="text-xs font-mono text-gray-700">
-                  {formatRupiah(item.unit_price)}
-                </span>
+              {trackingSuccess && (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-200" style={{ background: '#ecfdf5', padding: '8px 10px', marginBottom: 8, fontSize: '0.75rem', color: '#065f46' }}>
+                  <CheckCircle2 style={{ width: 13, height: 13, flexShrink: 0 }} />
+                  <span>{trackingSuccess}</span>
+                </div>
               )}
-            />
-            <Column
-              header="Qty"
-              field="quantity"
-              body={(item: EcommerceOrderItem) => (
-                <span className="font-semibold text-xs text-gray-800">
-                  × {item.quantity}
-                </span>
+
+              {/* Saved tracking number + copy button */}
+              {order.tracking_number && (
+                <div
+                  className="flex items-center justify-between rounded-xl border border-pink-200"
+                  style={{ background: '#fdf2f8', padding: '10px 12px', marginBottom: 10 }}
+                >
+                  <div>
+                    <span style={{ fontSize: '0.625rem', fontWeight: 700, color: '#9d174d', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'block', marginBottom: 2 }}>
+                      Nomor Resi Tersimpan
+                    </span>
+                    <span style={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '0.875rem', color: '#111827' }}>
+                      {order.tracking_number}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyTrackingNumber}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 8, background: '#fff', border: '1px solid #fbcfe8', fontSize: '0.75rem', fontWeight: 600, color: '#be185d', cursor: 'pointer', flexShrink: 0 }}
+                    title="Salin nomor resi"
+                  >
+                    {isCopied ? (
+                      <>
+                        <Check style={{ width: 13, height: 13, color: '#059669' }} />
+                        <span style={{ color: '#059669' }}>Tersalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy style={{ width: 13, height: 13 }} />
+                        <span>Salin</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               )}
-              style={{ width: '80px', textAlign: 'center' }}
-            />
-            <Column
-              header="Subtotal"
-              body={(item: EcommerceOrderItem) => (
-                <span className="text-xs font-bold font-mono text-gray-900">
-                  {formatRupiah(item.subtotal)}
-                </span>
-              )}
-              style={{ textAlign: 'right' }}
-            />
-          </DataTable>
 
-          {/* Totals Summary */}
-          <div className="bg-gray-50 p-4 border-t border-gray-200 flex flex-col items-end space-y-1 text-sm">
-            <div className="flex justify-between w-full sm:w-64 text-xs text-gray-600">
-              <span>Subtotal Produk:</span>
-              <span className="font-mono">{formatRupiah(order.subtotal)}</span>
-            </div>
-            <div className="flex justify-between w-full sm:w-64 text-xs text-gray-600">
-              <span>Biaya Pengiriman:</span>
-              <span className="font-mono">
-                {order.shipping_cost > 0 ? formatRupiah(order.shipping_cost) : 'Rp 0'}
-              </span>
-            </div>
-            <div className="flex justify-between w-full sm:w-64 text-sm font-bold text-gray-900 pt-2 border-t border-gray-300">
-              <span>Total Pesanan:</span>
-              <span className="text-pink-600 font-mono text-base">
-                {formatRupiah(order.total)}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Customer Notes if any */}
-        {order.notes && (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs space-y-1">
-            <div className="font-semibold text-amber-800 flex items-center gap-1.5">
-              <FileText className="w-3.5 h-3.5" />
-              <span>Catatan Pelanggan:</span>
-            </div>
-            <p className="text-amber-900 italic">&ldquo;{order.notes}&rdquo;</p>
-          </div>
-        )}
-
-        {/* Transfer Proof — admin view */}
-        {order.transfer_proof_url && (
-          <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-blue-700 uppercase tracking-wider">
-              <ImageIcon className="w-4 h-4 text-blue-500" />
-              <span>Bukti Transfer</span>
-            </div>
-            <a
-              href={order.transfer_proof_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Klik untuk lihat ukuran penuh"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={order.transfer_proof_url}
-                alt="Bukti transfer customer"
-                className="max-h-48 rounded-lg border border-blue-200 object-contain cursor-pointer hover:opacity-90 transition-opacity"
-              />
-            </a>
-            <p className="text-[11px] text-blue-600">Klik gambar untuk melihat ukuran penuh.</p>
-          </div>
-        )}
-
-        {/* Status Update Section */}
-        <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-gray-700 uppercase tracking-wider">
-            <Truck className="w-4 h-4 text-pink-600" />
-            <span>Ubah Status Pesanan</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-            <div className="sm:col-span-2 space-y-1">
-              <label className="text-xs font-medium text-gray-600">
-                Status Baru
-              </label>
-              <Dropdown
-                value={selectedStatus}
-                options={STATUS_OPTIONS}
-                onChange={(e) => setSelectedStatus(e.value)}
-                placeholder="Pilih Status"
-                className="w-full text-xs"
-              />
+              {/* Input / Edit Resi */}
+              <div>
+                <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#374151', display: 'block', marginBottom: 8 }}>
+                  {order.tracking_number ? 'Edit Nomor Resi' : 'Input Nomor Resi Manual'}
+                </label>
+                {/* Flex row: input fills remaining space, button fixed 115px */}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <InputText
+                    value={trackingNumber}
+                    onChange={(e) => {
+                      setTrackingNumber(e.target.value);
+                      if (trackingError) setTrackingError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSaveTrackingNumber();
+                      }
+                    }}
+                    placeholder="Contoh: SOCAG0123456789"
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      fontSize: '0.8125rem',
+                      fontFamily: 'monospace',
+                      height: 40,
+                    }}
+                  />
+                  <Button
+                    label={isSavingTracking ? 'Menyimpan...' : order.tracking_number ? 'Perbarui' : 'Simpan'}
+                    icon={isSavingTracking ? 'pi pi-spin pi-spinner' : 'pi pi-check'}
+                    onClick={handleSaveTrackingNumber}
+                    disabled={
+                      isSavingTracking ||
+                      !trackingNumber.trim() ||
+                      trackingNumber.trim() === (order.tracking_number || '').trim()
+                    }
+                    style={{
+                      background: '#db2777',
+                      border: 'none',
+                      fontSize: '0.8125rem',
+                      height: 40,
+                      width: 115,
+                      flexShrink: 0,
+                      fontWeight: 600,
+                      whiteSpace: 'nowrap',
+                      justifyContent: 'center',
+                    }}
+                  />
+                </div>
+                <p style={{ fontSize: '0.6875rem', color: '#9ca3af', marginTop: 6, lineHeight: 1.4 }}>
+                  Penyimpanan resi mandiri, tidak mempengaruhi status pesanan.
+                </p>
+              </div>
             </div>
 
-            <div>
-              <Button
-                label={isUpdating ? 'Menyimpan...' : 'Perbarui Status'}
-                icon={isUpdating ? 'pi pi-spin pi-spinner' : 'pi pi-check'}
-                onClick={handleUpdateStatus}
-                disabled={isUpdating || selectedStatus === order.status}
-                className="w-full bg-pink-600 hover:bg-pink-700 border-none text-xs h-10"
-              />
-            </div>
-          </div>
-        </div>
+            {/* ── Section: Pengelolaan Status Pesanan ──────────────────────── */}
+            <div className="bg-white border border-gray-200 rounded-xl" style={{ padding: '14px' }}>
+              <div className="flex items-center gap-2" style={{ paddingBottom: 10, marginBottom: 10, borderBottom: '1px solid #f3f4f6', fontSize: '0.75rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <ShieldCheck style={{ width: 14, height: 14, color: '#db2777' }} />
+                <span>Pengelolaan Status Pesanan</span>
+              </div>
 
-        {/* Payment Status Section */}
-        <div className="p-4 bg-white border border-gray-200 rounded-xl space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold text-gray-700 uppercase tracking-wider">
-              <CheckCircle2 className="w-4 h-4 text-pink-600" />
-              <span>Status Pembayaran</span>
-            </div>
-            <Tag
-              value={getPaymentStatusLabel(order.payment_status || 'unpaid')}
-              severity={getPaymentStatusSeverity(order.payment_status || 'unpaid')}
-              className="text-[11px] px-2.5 py-0.5"
-            />
-          </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={{ fontSize: '0.8125rem', fontWeight: 500, color: '#374151', display: 'block', marginBottom: 6 }}>
+                    Status Pesanan Saat Ini
+                  </label>
+                  <Dropdown
+                    value={selectedStatus}
+                    options={STATUS_OPTIONS}
+                    onChange={(e) => setSelectedStatus(e.value)}
+                    placeholder="Pilih Status"
+                    className="w-full"
+                    style={{ fontSize: '0.8125rem' }}
+                  />
+                </div>
 
-          {/* Payment method info */}
-          {order.payment_method && (
-            <div className="text-xs text-gray-500">
-              Metode: <span className="font-semibold text-gray-700 uppercase">{order.payment_method.replace('_', ' ')}</span>
-            </div>
-          )}
+                <div>
+                  <label style={{ fontSize: '0.8125rem', fontWeight: 500, color: '#374151', display: 'block', marginBottom: 6 }}>
+                    Catatan Internal Admin (Opsional)
+                  </label>
+                  <InputTextarea
+                    rows={2}
+                    value={adminNotes}
+                    onChange={(e) => setAdminNotes(e.target.value)}
+                    placeholder="Tambahkan catatan tindak lanjut pesanan..."
+                    className="w-full"
+                    style={{ fontSize: '0.8125rem', resize: 'none' }}
+                  />
+                </div>
 
-          {/* Paid badge */}
-          {order.payment_status === 'paid' && (
-            <div className="p-2.5 bg-green-50 border border-green-200 text-green-700 text-xs rounded-lg flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" />
-              <span className="font-semibold">Pembayaran telah diverifikasi oleh admin.</span>
-            </div>
-          )}
-
-          {/* Rejected badge */}
-          {order.payment_status === 'rejected' && (
-            <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-              <span className="font-semibold">Transfer ditolak. Hubungi pelanggan untuk klarifikasi.</span>
-            </div>
-          )}
-
-          {/* Admin payment status update */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-1">
-            <div className="sm:col-span-2 space-y-1">
-              <label className="text-xs font-medium text-gray-600">
-                Ubah Status Pembayaran
-              </label>
-              <Dropdown
-                value={selectedPaymentStatus}
-                options={PAYMENT_STATUS_OPTIONS}
-                onChange={(e) => setSelectedPaymentStatus(e.value)}
-                placeholder="Pilih Status Pembayaran"
-                className="w-full text-xs"
-              />
+                <Button
+                  label={isUpdating ? 'Menyimpan Status...' : 'Simpan Status Pesanan'}
+                  icon={isUpdating ? 'pi pi-spin pi-spinner' : 'pi pi-check-circle'}
+                  onClick={handleUpdateStatus}
+                  disabled={isUpdating || (selectedStatus === order.status && adminNotes === (order.notes || ''))}
+                  style={{ background: '#db2777', border: 'none', fontSize: '0.8125rem', height: 40, fontWeight: 600, width: '100%' }}
+                />
+              </div>
             </div>
 
-            <div>
-              <Button
-                label={isUpdatingPayment ? 'Menyimpan...' : 'Perbarui Pembayaran'}
-                icon={isUpdatingPayment ? 'pi pi-spin pi-spinner' : 'pi pi-check'}
-                onClick={handleUpdatePaymentStatus}
-                disabled={isUpdatingPayment || selectedPaymentStatus === (order.payment_status || 'unpaid')}
-                className="w-full p-button-outlined p-button-success text-xs h-10"
-              />
-            </div>
           </div>
         </div>
       </div>
+
+      {/* Responsive: stack columns on tablet/mobile */}
+      <style>{`
+        @media (max-width: 768px) {
+          .order-detail-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+        }
+      `}</style>
     </Dialog>
   );
 };

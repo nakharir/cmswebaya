@@ -14,6 +14,13 @@ class OrderItemResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $imageUrl = null;
+        if ($this->relationLoaded('product') && $this->product) {
+            $imageUrl = $this->product->primaryImage?->image_url ?? $this->product->images?->first()?->image_url;
+        } elseif ($this->product_id) {
+            $imageUrl = $this->product?->primaryImage?->image_url ?? $this->product?->images?->first()?->image_url;
+        }
+
         return [
             'id' => $this->id,
             'order_id' => $this->order_id,
@@ -22,6 +29,7 @@ class OrderItemResource extends JsonResource
             'product_name' => $this->product_name,
             'variant_name' => $this->variant_name,
             'sku' => $this->sku,
+            'image_url' => $imageUrl,
             'unit_price' => (float) $this->unit_price,
             'weight' => (int) ($this->weight ?? 250),
             'quantity' => (int) $this->quantity,

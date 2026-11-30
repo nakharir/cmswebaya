@@ -11,6 +11,8 @@ import {
   LaravelResourceCollection,
   EcommerceOrder,
   OrderListParams,
+  AdminNotification,
+  AdminNotificationListResponse,
 } from '@/types/ecommerce';
 
 export const ecommerceService = {
@@ -218,14 +220,27 @@ export const ecommerceService = {
     id: number,
     status?: string,
     notes?: string,
-    paymentStatus?: string
+    paymentStatus?: string,
+    trackingNumber?: string
   ): Promise<EcommerceOrder> {
     const payload: Record<string, any> = {};
     if (status) payload.status = status;
     if (paymentStatus) payload.payment_status = paymentStatus;
     if (notes !== undefined) payload.notes = notes;
+    if (trackingNumber !== undefined) payload.tracking_number = trackingNumber;
 
     const response = await apiClient.put(`/ecommerce/admin/orders/${id}`, payload);
+    return response.data?.data ?? response.data;
+  },
+
+  /**
+   * Update manual tracking number for an order independently
+   * PUT /api/ecommerce/admin/orders/{id}
+   */
+  async updateTrackingNumber(id: number, trackingNumber: string): Promise<EcommerceOrder> {
+    const response = await apiClient.put(`/ecommerce/admin/orders/${id}`, {
+      tracking_number: trackingNumber,
+    });
     return response.data?.data ?? response.data;
   },
 
@@ -265,6 +280,50 @@ export const ecommerceService = {
       }
     );
     return response.data?.data ?? response.data;
+  },
+
+  /**
+   * Get paginated admin notifications
+   * GET /api/ecommerce/admin/notifications
+   */
+  async getNotifications(params?: {
+    page?: number;
+    per_page?: number;
+    unread_only?: boolean;
+  }): Promise<AdminNotificationListResponse> {
+    const response = await apiClient.get('/ecommerce/admin/notifications', {
+      params,
+    });
+    return response.data;
+  },
+
+  /**
+   * Get count of unread admin notifications
+   * GET /api/ecommerce/admin/notifications/unread-count
+   */
+  async getUnreadNotificationCount(): Promise<number> {
+    const response = await apiClient.get('/ecommerce/admin/notifications/unread-count');
+    return response.data?.unread_count ?? 0;
+  },
+
+  /**
+   * Mark single notification as read
+   * PATCH /api/ecommerce/admin/notifications/{id}/read
+   */
+  async markNotificationAsRead(
+    id: string
+  ): Promise<{ message: string; unread_count: number }> {
+    const response = await apiClient.patch(`/ecommerce/admin/notifications/${id}/read`);
+    return response.data;
+  },
+
+  /**
+   * Mark all notifications as read
+   * POST /api/ecommerce/admin/notifications/mark-all-read
+   */
+  async markAllNotificationsAsRead(): Promise<{ message: string; unread_count: number }> {
+    const response = await apiClient.post('/ecommerce/admin/notifications/mark-all-read');
+    return response.data;
   },
 };
 

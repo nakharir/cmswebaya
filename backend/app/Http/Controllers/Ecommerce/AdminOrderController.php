@@ -21,7 +21,7 @@ class AdminOrderController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Order::with(['items', 'customer'])->orderByDesc('id');
+        $query = Order::with(['items.product.primaryImage', 'customer'])->orderByDesc('id');
 
         // Filter by Search Query
         if ($request->filled('search')) {
@@ -58,7 +58,7 @@ class AdminOrderController extends Controller
      */
     public function show(int $id): OrderResource|JsonResponse
     {
-        $order = Order::with(['items', 'customer'])->find($id);
+        $order = Order::with(['items.product.primaryImage', 'customer'])->find($id);
 
         if (!$order) {
             return response()->json([
@@ -82,6 +82,13 @@ class AdminOrderController extends Controller
             ], 404);
         }
 
+        if ($request->has('tracking_number')) {
+            $trackingVal = $request->input('tracking_number');
+            $request->merge([
+                'tracking_number' => is_string($trackingVal) ? trim($trackingVal) : $trackingVal,
+            ]);
+        }
+
         $validated = $request->validate([
             'status' => [
                 'sometimes',
@@ -96,12 +103,24 @@ class AdminOrderController extends Controller
                 Rule::in(Order::PAYMENT_STATUSES),
             ],
             'notes' => ['nullable', 'string', 'max:500'],
-            'tracking_number' => ['nullable', 'string', 'max:100'],
+            'tracking_number' => [
+                'sometimes',
+                'required',
+                'string',
+                'min:3',
+                'max:100',
+                'regex:/^[A-Za-z0-9\-_\s]+$/',
+            ],
         ], [
             'status.required' => 'Status pesanan wajib diisi.',
             'status.in' => 'Status pesanan tidak valid.',
             'payment_status.required' => 'Status pembayaran wajib diisi.',
             'payment_status.in' => 'Status pembayaran tidak valid.',
+            'tracking_number.required' => 'Nomor resi tidak boleh kosong.',
+            'tracking_number.string' => 'Nomor resi harus berupa teks.',
+            'tracking_number.min' => 'Nomor resi minimal 3 karakter.',
+            'tracking_number.max' => 'Nomor resi maksimal 100 karakter.',
+            'tracking_number.regex' => 'Nomor resi hanya boleh berisi huruf, angka, spasi, tanda hubung (-), atau garis bawah (_).',
         ]);
 
         DB::transaction(function () use ($order, $validated) {
@@ -253,7 +272,7 @@ class AdminOrderController extends Controller
             $lockedOrder->save();
         });
 
-        return (new OrderResource($order->fresh(['items', 'customer'])))
+        return (new OrderResource($order->fresh(['items.product.primaryImage', 'customer'])))
             ->response()
             ->setStatusCode(200);
     }

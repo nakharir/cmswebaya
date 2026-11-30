@@ -54,6 +54,11 @@ const AppMenu = () => {
           icon: "pi pi-shopping-cart",
           to: "/admin/pesanan",
         },
+        {
+          label: "Notifikasi",
+          icon: "pi pi-bell",
+          to: "/admin/notifikasi",
+        },
       ],
     },
     {
@@ -64,32 +69,6 @@ const AppMenu = () => {
           label: "Data Admin",
           icon: "pi pi-user",
           to: "/admin/Data_Operator",
-        },
-      ],
-    },
-    {
-      label: "Konten Website",
-      icon: "pi pi-folder-open",
-      items: [
-        {
-          label: "Beranda",
-          icon: "pi pi-globe",
-          to: "/operator/CMS_Landing",
-        },
-        {
-          label: "Profil KREZOEMA",
-          icon: "pi pi-info-circle",
-          to: "/operator/CMS_Profile",
-        },
-        {
-          label: "Berita & Artikel",
-          icon: "pi pi-megaphone",
-          to: "/operator/CMS_berita",
-        },
-        {
-          label: "Hubungi Kami",
-          icon: "pi pi-envelope",
-          to: "/operator/CMS_Hubkami",
         },
       ],
     },
@@ -122,31 +101,10 @@ const AppMenu = () => {
           icon: "pi pi-shopping-cart",
           to: "/operator/pesanan",
         },
-      ],
-    },
-    {
-      label: "Konten Website",
-      icon: "pi pi-folder-open",
-      items: [
         {
-          label: "Beranda",
-          icon: "pi pi-globe",
-          to: "/operator/CMS_Landing",
-        },
-        {
-          label: "Profil KREZOEMA",
-          icon: "pi pi-info-circle",
-          to: "/operator/CMS_Profile",
-        },
-        {
-          label: "Berita & Artikel",
-          icon: "pi pi-megaphone",
-          to: "/operator/CMS_berita",
-        },
-        {
-          label: "Hubungi Kami",
-          icon: "pi pi-envelope",
-          to: "/operator/CMS_Hubkami",
+          label: "Notifikasi",
+          icon: "pi pi-bell",
+          to: "/operator/notifikasi",
         },
       ],
     },

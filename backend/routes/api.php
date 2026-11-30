@@ -117,5 +117,11 @@ Route::prefix('ecommerce')->group(function () {
 
         // Admin Dashboard Stats
         Route::get('/dashboard-stats', [\App\Http\Controllers\Ecommerce\AdminOrderController::class, 'dashboardStats']);
+
+        // Admin Notifications
+        Route::get('/notifications', [\App\Http\Controllers\Ecommerce\AdminNotificationController::class, 'index']);
+        Route::get('/notifications/unread-count', [\App\Http\Controllers\Ecommerce\AdminNotificationController::class, 'unreadCount']);
+        Route::match(['patch', 'post'], '/notifications/{id}/read', [\App\Http\Controllers\Ecommerce\AdminNotificationController::class, 'markAsRead']);
+        Route::post('/notifications/mark-all-read', [\App\Http\Controllers\Ecommerce\AdminNotificationController::class, 'markAllAsRead']);
     });
 });

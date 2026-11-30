@@ -9,6 +9,8 @@ use App\Models\Ecommerce\CustomerAddress;
 use App\Models\Ecommerce\Order;
 use App\Models\Ecommerce\Product;
 use App\Models\Ecommerce\ProductVariant;
+use App\Models\User;
+use App\Notifications\NewOrderAdminNotification;
 use App\Services\Ecommerce\OrderNumberGenerator;
 use App\Services\Ecommerce\ShippingRateService;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -16,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class OrderController extends Controller
@@ -34,7 +37,7 @@ class OrderController extends Controller
     {
         $orders = $request->user()
             ->orders()
-            ->with(['items', 'customer'])
+            ->with(['items.product.primaryImage', 'customer'])
             ->orderBy('id', 'desc')
             ->get();
 
@@ -46,7 +49,7 @@ class OrderController extends Controller
      */
     public function show(Request $request, int $id): OrderResource|JsonResponse
     {
-        $order = Order::with(['items', 'customer'])->find($id);
+        $order = Order::with(['items.product.primaryImage', 'customer'])->find($id);
 
         if (!$order) {
             return response()->json([
@@ -68,7 +71,7 @@ class OrderController extends Controller
      */
     public function confirmPayment(Request $request, int $id): JsonResponse|OrderResource
     {
-        $order = Order::with(['items', 'customer'])->find($id);
+        $order = Order::with(['items.product.primaryImage', 'customer'])->find($id);
 
         if (!$order) {
             return response()->json([
@@ -101,7 +104,7 @@ class OrderController extends Controller
      */
     public function uploadTransferProof(Request $request, int $id): JsonResponse|OrderResource
     {
-        $order = Order::with(['items', 'customer'])->find($id);
+        $order = Order::with(['items.product.primaryImage', 'customer'])->find($id);
 
         if (!$order) {
             return response()->json(['message' => 'Pesanan tidak ditemukan.'], 404);
@@ -383,6 +386,29 @@ class OrderController extends Controller
 
             return $order;
         });
+
+        // 3. Dispatch Notification to Admin users (Status 1 SuperAdmin & Status 2 Admin)
+        // Strictly prevent duplicate notifications for the same order
+        try {
+            $admins = User::whereIn('status', [1, 2])->get();
+            foreach ($admins as $admin) {
+                $alreadyNotified = $admin->notifications()
+                    ->where(function ($query) use ($order) {
+                        $query->where('data->order_id', (int) $order->id)
+                              ->orWhere('data->order_number', $order->order_number);
+                    })
+                    ->exists();
+
+                if (!$alreadyNotified) {
+                    $admin->notify(new NewOrderAdminNotification($order));
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::error('Gagal mengirim notifikasi pesanan ke admin: ' . $e->getMessage(), [
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+            ]);
+        }
 
         return (new OrderResource($order->load(['items', 'customer'])))
             ->response()

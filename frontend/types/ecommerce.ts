@@ -159,6 +159,7 @@ export interface EcommerceOrderItem {
   product_name: string;
   variant_name: string | null;
   sku: string | null;
+  image_url?: string | null;
   unit_price: number;
   quantity: number;
   subtotal: number;
@@ -181,6 +182,10 @@ export interface EcommerceOrder {
   payment_status: PaymentStatus;
   payment_method?: string;
   shipping_method: string;
+  shipping_courier?: string | null;
+  shipping_service?: string | null;
+  shipping_etd?: string | null;
+  tracking_number?: string | null;
   shipping_name: string;
   shipping_whatsapp: string;
   shipping_address: string;
@@ -221,3 +226,36 @@ export interface OrderListParams {
   page?: number;
   per_page?: number;
 }
+
+export interface OrderNotificationData {
+  order_id: number;
+  order_number: string;
+  customer_name: string;
+  total_amount: number;
+  status?: string;
+  payment_status?: string;
+  message?: string;
+  created_at: string;
+}
+
+export interface AdminNotification {
+  id: string;
+  type: string;
+  data: OrderNotificationData;
+  read_at: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface AdminNotificationListResponse {
+  data: AdminNotification[];
+  meta: {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    unread_count: number;
+  };
+  unread_count: number;
+}
+

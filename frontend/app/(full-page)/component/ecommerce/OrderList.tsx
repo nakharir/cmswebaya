@@ -85,6 +85,29 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
     fetchOrders();
   }, [fetchOrders]);
 
+  // Auto-open order detail if orderId query param is present (e.g. from notification click)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const urlParams = new URLSearchParams(window.location.search);
+    const orderIdParam = urlParams.get('orderId');
+    if (orderIdParam) {
+      const orderIdNum = parseInt(orderIdParam, 10);
+      if (!isNaN(orderIdNum)) {
+        ecommerceService
+          .getOrder(orderIdNum)
+          .then((ord) => {
+            if (ord) {
+              setSelectedOrder(ord);
+              setIsDetailOpen(true);
+            }
+          })
+          .catch((err) => {
+            console.error('Failed to load order from notification link:', err);
+          });
+      }
+    }
+  }, []);
+
   const handleOrderUpdated = (updated: EcommerceOrder) => {
     setOrders((prev) =>
       prev.map((o) => (o.id === updated.id ? updated : o))
@@ -217,14 +240,25 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
           body={(row: EcommerceOrder) => (
             <div>
               <span className="text-xs uppercase font-bold text-gray-700 block">
-                {row.shipping_method}
+                {row.shipping_courier || row.shipping_method}
+                {row.shipping_service ? ` (${row.shipping_service})` : ''}
               </span>
               <span className="text-[11px] text-gray-500 block truncate max-w-[150px]">
                 {row.shipping_city}
               </span>
+              {row.shipping_etd && (
+                <span className="text-[10px] text-gray-500 block">
+                  Est: {row.shipping_etd}
+                </span>
+              )}
+              {row.tracking_number && (
+                <span className="text-[10px] font-mono font-semibold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded border border-pink-200 mt-1 inline-block">
+                  Resi: {row.tracking_number}
+                </span>
+              )}
             </div>
           )}
-          style={{ width: '140px' }}
+          style={{ width: '160px' }}
         />
 
         <Column
