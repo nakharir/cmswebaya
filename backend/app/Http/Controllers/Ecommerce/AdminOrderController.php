@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Ecommerce;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Ecommerce\OrderResource;
 use App\Models\Ecommerce\Order;
+use App\Models\Ecommerce\OrderStatusHistory;
 use App\Models\Ecommerce\Product;
 use App\Models\Ecommerce\ProductVariant;
+use App\Services\Ecommerce\OrderCancellationService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +23,7 @@ class AdminOrderController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Order::with(['items.product.primaryImage', 'customer'])->orderByDesc('id');
+        $query = Order::with(['items.product.primaryImage', 'customer', 'statusHistories', 'cancelledByUser'])->orderByDesc('id');
 
         // Filter by Search Query
         if ($request->filled('search')) {
@@ -58,7 +60,7 @@ class AdminOrderController extends Controller
      */
     public function show(int $id): OrderResource|JsonResponse
     {
-        $order = Order::with(['items.product.primaryImage', 'customer'])->find($id);
+        $order = Order::with(['items.product.primaryImage', 'customer', 'statusHistories', 'cancelledByUser'])->find($id);
 
         if (!$order) {
             return response()->json([
@@ -67,6 +69,49 @@ class AdminOrderController extends Controller
         }
 
         return new OrderResource($order);
+    }
+
+    /**
+     * Cancel the specified order by admin.
+     */
+    public function cancel(Request $request, int $id): JsonResponse|OrderResource
+    {
+        $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+            'notes' => [
+                Rule::requiredIf(function () use ($request) {
+                    $reason = strtolower(trim((string) $request->input('reason', '')));
+                    return in_array($reason, ['alasan lainnya', 'lainnya']);
+                }),
+                'nullable',
+                'string',
+                'max:1000',
+            ],
+        ], [
+            'reason.required' => 'Alasan pembatalan wajib diisi.',
+            'reason.max' => 'Alasan pembatalan maksimal 255 karakter.',
+            'notes.required' => 'Keterangan wajib diisi jika memilih alasan lainnya.',
+            'notes.max' => 'Keterangan pembatalan maksimal 1000 karakter.',
+        ]);
+
+        $order = Order::with(['items', 'customer'])->find($id);
+
+        if (!$order) {
+            return response()->json([
+                'message' => 'Pesanan tidak ditemukan.',
+            ], 404);
+        }
+
+        $cancellationService = app(OrderCancellationService::class);
+        $cancelledOrder = $cancellationService->cancel(
+            $order,
+            $request->user(),
+            'admin',
+            $request->input('reason'),
+            $request->input('notes')
+        );
+
+        return new OrderResource($cancelledOrder);
     }
 
     /**
@@ -123,7 +168,20 @@ class AdminOrderController extends Controller
             'tracking_number.regex' => 'Nomor resi hanya boleh berisi huruf, angka, spasi, tanda hubung (-), atau garis bawah (_).',
         ]);
 
-        DB::transaction(function () use ($order, $validated) {
+        // If status is transitioning to cancelled, delegate to OrderCancellationService
+        if (isset($validated['status']) && $validated['status'] === 'cancelled') {
+            $cancellationService = app(OrderCancellationService::class);
+            $reason = $request->input('reason', 'Dibatalkan oleh Admin melalui CMS');
+            $notes = $request->input('notes');
+
+            $cancelledOrder = $cancellationService->cancel($order, $request->user(), 'admin', $reason, $notes);
+
+            return (new OrderResource($cancelledOrder))
+                ->response()
+                ->setStatusCode(200);
+        }
+
+        DB::transaction(function () use ($order, $validated, $request) {
             // Re-lock the order row inside the transaction
             $lockedOrder = Order::with('items')->lockForUpdate()->find($order->id);
             if (!$lockedOrder) {
@@ -136,125 +194,32 @@ class AdminOrderController extends Controller
                 $newStatus = $validated['status'];
                 $oldStatus = $lockedOrder->status;
 
-                // Extract unique variant IDs in deterministic sorted order to prevent deadlocks
-                $variantIds = $lockedOrder->items
-                    ->pluck('variant_id')
-                    ->filter()
-                    ->unique()
-                    ->sort()
-                    ->values();
-
-                // Extract unique product IDs for non-variant items
-                $nonVariantProductIds = $lockedOrder->items
-                    ->filter(fn($i) => !$i->variant_id)
-                    ->pluck('product_id')
-                    ->unique()
-                    ->sort()
-                    ->values();
-
-                // Lock variant rows inside the transaction
-                $lockedVariants = collect();
-                if ($variantIds->isNotEmpty()) {
-                    $lockedVariants = ProductVariant::whereIn('id', $variantIds)
-                        ->lockForUpdate()
-                        ->get()
-                        ->keyBy('id');
+                if ($oldStatus === 'completed' && $newStatus !== 'completed') {
+                    throw new HttpResponseException(response()->json([
+                        'message' => 'Pesanan yang sudah selesai tidak dapat diubah statusnya.',
+                    ], 422));
                 }
 
-                // Lock non-variant product rows inside the transaction
-                $lockedProducts = collect();
-                if ($nonVariantProductIds->isNotEmpty()) {
-                    $lockedProducts = Product::whereIn('id', $nonVariantProductIds)
-                        ->lockForUpdate()
-                        ->get()
-                        ->keyBy('id');
-                }
-
-                // Aggregate quantities by variant ID
-                $quantitiesByVariant = [];
-                foreach ($lockedOrder->items as $item) {
-                    if ($item->variant_id) {
-                        $quantitiesByVariant[$item->variant_id] = ($quantitiesByVariant[$item->variant_id] ?? 0) + $item->quantity;
-                    }
-                }
-
-                // Aggregate quantities by product ID for non-variant items
-                $quantitiesByProduct = [];
-                foreach ($lockedOrder->items as $item) {
-                    if (!$item->variant_id) {
-                        $quantitiesByProduct[$item->product_id] = ($quantitiesByProduct[$item->product_id] ?? 0) + $item->quantity;
-                    }
-                }
-
-                // 1. If transitioning to 'cancelled' from an active status, restore stock
-                if ($oldStatus !== 'cancelled' && $newStatus === 'cancelled') {
-                    // Restore variant stock
-                    foreach ($quantitiesByVariant as $variantId => $qty) {
-                        if ($lockedVariants->has($variantId)) {
-                            $lockedVariants->get($variantId)->increment('stock', $qty);
-                        }
-                    }
-                    // Restore non-variant product stock
-                    foreach ($quantitiesByProduct as $productId => $qty) {
-                        if ($lockedProducts->has($productId)) {
-                            $lockedProducts->get($productId)->increment('stock', $qty);
-                        }
-                    }
-                }
-
-                // 2. If transitioning from 'cancelled' back to an active status (confirmed/processing/shipped)
-                $activeStatuses = ['confirmed', 'processing', 'shipped'];
-                if ($oldStatus === 'cancelled' && in_array($newStatus, $activeStatuses)) {
-                    // First pass: check variant stock
-                    foreach ($quantitiesByVariant as $variantId => $neededQty) {
-                        $variant = $lockedVariants->get($variantId);
-                        if (!$variant) {
-                            throw new HttpResponseException(response()->json([
-                                'message' => "Varian produk tidak ditemukan.",
-                            ], 422));
-                        }
-
-                        if ($variant->stock < $neededQty) {
-                            throw new HttpResponseException(response()->json([
-                                'message' => "Stok tidak mencukupi untuk varian '{$variant->name}'. Stok tersedia: {$variant->stock}, dibutuhkan: {$neededQty}.",
-                                'errors' => [
-                                    'status' => ["Stok tidak mencukupi untuk varian '{$variant->name}' (tersedia: {$variant->stock}, dibutuhkan: {$neededQty})."],
-                                ],
-                            ], 422));
-                        }
-                    }
-
-                    // First pass: check non-variant product stock
-                    foreach ($quantitiesByProduct as $productId => $neededQty) {
-                        $product = $lockedProducts->get($productId);
-                        if (!$product) {
-                            throw new HttpResponseException(response()->json([
-                                'message' => "Produk tidak ditemukan.",
-                            ], 422));
-                        }
-
-                        if ($product->stock < $neededQty) {
-                            throw new HttpResponseException(response()->json([
-                                'message' => "Stok tidak mencukupi untuk produk '{$product->name}'. Stok tersedia: {$product->stock}, dibutuhkan: {$neededQty}.",
-                                'errors' => [
-                                    'status' => ["Stok tidak mencukupi untuk produk '{$product->name}' (tersedia: {$product->stock}, dibutuhkan: {$neededQty})."],
-                                ],
-                            ], 422));
-                        }
-                    }
-
-                    // Second pass: decrement variant stock
-                    foreach ($quantitiesByVariant as $variantId => $neededQty) {
-                        $lockedVariants->get($variantId)->decrement('stock', $neededQty);
-                    }
-
-                    // Second pass: decrement non-variant product stock
-                    foreach ($quantitiesByProduct as $productId => $neededQty) {
-                        $lockedProducts->get($productId)->decrement('stock', $neededQty);
-                    }
+                if ($oldStatus === 'shipped' && in_array($newStatus, ['pending', 'confirmed', 'processing'])) {
+                    throw new HttpResponseException(response()->json([
+                        'message' => 'Pesanan yang sudah dikirim tidak dapat dikembalikan ke status sebelumnya.',
+                    ], 422));
                 }
 
                 $lockedOrder->status = $newStatus;
+
+                // Record history for status change
+                if ($oldStatus !== $newStatus) {
+                    OrderStatusHistory::create([
+                        'order_id' => $lockedOrder->id,
+                        'status' => $newStatus,
+                        'previous_status' => $oldStatus,
+                        'changed_by_type' => 'admin',
+                        'changed_by_id' => $request->user()?->id,
+                        'reason' => $request->input('reason'),
+                        'notes' => $request->input('notes'),
+                    ]);
+                }
             }
 
             if (isset($validated['payment_status'])) {
@@ -272,7 +237,7 @@ class AdminOrderController extends Controller
             $lockedOrder->save();
         });
 
-        return (new OrderResource($order->fresh(['items.product.primaryImage', 'customer'])))
+        return (new OrderResource($order->fresh(['items.product.primaryImage', 'customer', 'statusHistories', 'cancelledByUser'])))
             ->response()
             ->setStatusCode(200);
     }

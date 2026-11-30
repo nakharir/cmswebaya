@@ -22,6 +22,7 @@ import {
   Calendar,
   ExternalLink,
   ShieldCheck,
+  XCircle,
 } from 'lucide-react';
 import { EcommerceOrder, EcommerceOrderItem, OrderStatus, PaymentStatus } from '@/types/ecommerce';
 import { ecommerceService } from '@/app/api/ecommerce/ecommerceService';
@@ -49,6 +50,16 @@ export const PAYMENT_STATUS_OPTIONS: { label: string; value: PaymentStatus }[] =
   { label: 'Menunggu Verifikasi (Waiting)', value: 'waiting_verification' },
   { label: 'Sudah Dibayar (Paid)', value: 'paid' },
   { label: 'Ditolak (Rejected)', value: 'rejected' },
+];
+
+export const ADMIN_CANCEL_REASONS: { label: string; value: string }[] = [
+  { label: 'Pilih Alasan Pembatalan...', value: '' },
+  { label: 'Permintaan pembatalan dari pelanggan', value: 'Permintaan pembatalan dari pelanggan' },
+  { label: 'Stok produk rusak / tidak layak kirim', value: 'Stok produk rusak / tidak layak kirim' },
+  { label: 'Stok fisik produk habis / selisih inventaris', value: 'Stok fisik produk habis / selisih inventaris' },
+  { label: 'Kendala alamat / jangkauan pengiriman', value: 'Kendala alamat / jangkauan pengiriman' },
+  { label: 'Pembayaran tidak valid / kadaluarsa', value: 'Pembayaran tidak valid / kadaluarsa' },
+  { label: 'Alasan lainnya', value: 'Alasan lainnya' },
 ];
 
 export const getPaymentStatusSeverity = (
@@ -169,6 +180,13 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
   const [isSavingTracking, setIsSavingTracking] = useState<boolean>(false);
   const [isCopied, setIsCopied] = useState<boolean>(false);
 
+  // Cancellation State
+  const [showCancelDialog, setShowCancelDialog] = useState<boolean>(false);
+  const [cancelReason, setCancelReason] = useState<string>('');
+  const [cancelNotes, setCancelNotes] = useState<string>('');
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [isCancelling, setIsCancelling] = useState<boolean>(false);
+
   useEffect(() => {
     if (order) {
       setSelectedStatus(order.status);
@@ -180,10 +198,45 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
       setIsCopied(false);
       setErrorMessage(null);
       setSuccessMessage(null);
+      setShowCancelDialog(false);
+      setCancelReason('');
+      setCancelNotes('');
+      setCancelError(null);
     }
   }, [order]);
 
   if (!order) return null;
+
+  // Handle Admin cancellation submission
+  const handleConfirmCancelOrder = async () => {
+    setCancelError(null);
+
+    if (!cancelReason) {
+      setCancelError('Silakan pilih salah satu alasan pembatalan.');
+      return;
+    }
+
+    if (cancelReason === 'Alasan lainnya' && !cancelNotes.trim()) {
+      setCancelError('Keterangan wajib diisi jika memilih opsi "Alasan lainnya".');
+      return;
+    }
+
+    setIsCancelling(true);
+    try {
+      const updated = await ecommerceService.cancelOrder(
+        order.id,
+        cancelReason,
+        cancelNotes.trim() || undefined
+      );
+      setSuccessMessage('Pesanan berhasil dibatalkan.');
+      setShowCancelDialog(false);
+      onOrderUpdated(updated);
+    } catch (err: unknown) {
+      setCancelError(extractErrorMessage(err));
+    } finally {
+      setIsCancelling(false);
+    }
+  };
 
   // Handle manual tracking number save (independent of status)
   const handleSaveTrackingNumber = async () => {
@@ -327,7 +380,8 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
   );
 
   return (
-    <Dialog
+    <>
+      <Dialog
       header={headerElement}
       visible={visible}
       style={{ width: '90vw', maxWidth: '1100px', maxHeight: '85vh' }}
@@ -403,7 +457,16 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
 
         {/* ── Order Status Timeline ─────────────────────────────────────────── */}
         <div className="bg-white rounded-xl border border-gray-200" style={{ padding: '12px 16px' }}>
-          <OrderStatusTimeline currentStatus={order.status} />
+          <OrderStatusTimeline
+            currentStatus={order.status}
+            cancelledAt={order.cancelled_at}
+            cancelledBy={order.cancelled_by}
+            cancellationReason={order.cancellation_reason}
+            cancellationNotes={order.cancellation_notes}
+            requiresRefund={order.requires_refund}
+            refundStatus={order.refund_status}
+            histories={order.status_histories}
+          />
         </div>
 
         {/* ── Two-Column Grid 60/40 ─────────────────────────────────────────── */}
@@ -944,43 +1007,101 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
                 <span>Pengelolaan Status Pesanan</span>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div>
-                  <label style={{ fontSize: '0.8125rem', fontWeight: 500, color: '#374151', display: 'block', marginBottom: 6 }}>
-                    Status Pesanan Saat Ini
-                  </label>
-                  <Dropdown
-                    value={selectedStatus}
-                    options={STATUS_OPTIONS}
-                    onChange={(e) => setSelectedStatus(e.value)}
-                    placeholder="Pilih Status"
-                    className="w-full"
-                    style={{ fontSize: '0.8125rem' }}
-                  />
+              {order.status === 'cancelled' ? (
+                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 10, padding: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#b91c1c', fontWeight: 700, fontSize: '0.8125rem', marginBottom: 4 }}>
+                    <XCircle style={{ width: 16, height: 16 }} />
+                    <span>Pesanan Telah Dibatalkan</span>
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.75rem', color: '#991b1b', lineHeight: 1.4 }}>
+                    Pesanan ini berstatus <strong>Dibatalkan</strong> oleh{' '}
+                    <span style={{ fontWeight: 600 }}>
+                      {order.cancelled_by === 'customer' ? 'Pelanggan' : 'Admin'}
+                    </span>
+                    {order.cancelled_at ? ` pada ${formatOrderDate(order.cancelled_at)}` : ''}.
+                  </p>
+                  {order.cancellation_reason && (
+                    <p style={{ margin: '6px 0 0 0', fontSize: '0.75rem', color: '#7f1d1d' }}>
+                      <strong>Alasan:</strong> {order.cancellation_reason}
+                    </p>
+                  )}
+                  {order.cancellation_notes && (
+                    <p style={{ margin: '3px 0 0 0', fontSize: '0.75rem', color: '#7f1d1d', fontStyle: 'italic' }}>
+                      <strong>Keterangan:</strong> {order.cancellation_notes}
+                    </p>
+                  )}
+                  {order.requires_refund && (
+                    <div style={{ marginTop: 8, padding: '6px 10px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, fontSize: '0.75rem', color: '#92400e', fontWeight: 600 }}>
+                      ⚠️ Memerlukan penanganan refund (pembayaran sudah terverifikasi sebelumnya).
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div>
+                    <label style={{ fontSize: '0.8125rem', fontWeight: 500, color: '#374151', display: 'block', marginBottom: 6 }}>
+                      Status Pesanan Saat Ini
+                    </label>
+                    <Dropdown
+                      value={selectedStatus}
+                      options={STATUS_OPTIONS.filter((opt) => opt.value !== 'cancelled')}
+                      onChange={(e) => setSelectedStatus(e.value)}
+                      placeholder="Pilih Status"
+                      className="w-full"
+                      style={{ fontSize: '0.8125rem' }}
+                    />
+                  </div>
 
-                <div>
-                  <label style={{ fontSize: '0.8125rem', fontWeight: 500, color: '#374151', display: 'block', marginBottom: 6 }}>
-                    Catatan Internal Admin (Opsional)
-                  </label>
-                  <InputTextarea
-                    rows={2}
-                    value={adminNotes}
-                    onChange={(e) => setAdminNotes(e.target.value)}
-                    placeholder="Tambahkan catatan tindak lanjut pesanan..."
-                    className="w-full"
-                    style={{ fontSize: '0.8125rem', resize: 'none' }}
+                  <div>
+                    <label style={{ fontSize: '0.8125rem', fontWeight: 500, color: '#374151', display: 'block', marginBottom: 6 }}>
+                      Catatan Internal Admin (Opsional)
+                    </label>
+                    <InputTextarea
+                      rows={2}
+                      value={adminNotes}
+                      onChange={(e) => setAdminNotes(e.target.value)}
+                      placeholder="Tambahkan catatan tindak lanjut pesanan..."
+                      className="w-full"
+                      style={{ fontSize: '0.8125rem', resize: 'none' }}
+                    />
+                  </div>
+
+                  <Button
+                    label={isUpdating ? 'Menyimpan Status...' : 'Simpan Status Pesanan'}
+                    icon={isUpdating ? 'pi pi-spin pi-spinner' : 'pi pi-check-circle'}
+                    onClick={handleUpdateStatus}
+                    disabled={isUpdating || (selectedStatus === order.status && adminNotes === (order.notes || ''))}
+                    style={{ background: '#db2777', border: 'none', fontSize: '0.8125rem', height: 40, fontWeight: 600, width: '100%' }}
                   />
-                </div>
 
-                <Button
-                  label={isUpdating ? 'Menyimpan Status...' : 'Simpan Status Pesanan'}
-                  icon={isUpdating ? 'pi pi-spin pi-spinner' : 'pi pi-check-circle'}
-                  onClick={handleUpdateStatus}
-                  disabled={isUpdating || (selectedStatus === order.status && adminNotes === (order.notes || ''))}
-                  style={{ background: '#db2777', border: 'none', fontSize: '0.8125rem', height: 40, fontWeight: 600, width: '100%' }}
-                />
-              </div>
+                  {/* Batalkan Pesanan Button for Admin */}
+                  {!['shipped', 'completed', 'cancelled'].includes(order.status) ? (
+                    <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #fee2e2' }}>
+                      <Button
+                        type="button"
+                        label="Batalkan Pesanan"
+                        icon="pi pi-times-circle"
+                        onClick={() => {
+                          setCancelReason('');
+                          setCancelNotes('');
+                          setCancelError(null);
+                          setShowCancelDialog(true);
+                        }}
+                        className="p-button-danger p-button-outlined"
+                        style={{ width: '100%', height: 38, fontSize: '0.8125rem', fontWeight: 600 }}
+                      />
+                    </div>
+                  ) : order.status === 'shipped' ? (
+                    <div style={{ marginTop: 6, padding: '8px 10px', background: '#fffbeb', border: '1px solid #fef3c7', borderRadius: 8, fontSize: '0.75rem', color: '#b45309' }}>
+                      Pesanan sudah dikirim dan tidak dapat dibatalkan melalui mekanisme biasa.
+                    </div>
+                  ) : order.status === 'completed' ? (
+                    <div style={{ marginTop: 6, padding: '8px 10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 8, fontSize: '0.75rem', color: '#15803d' }}>
+                      Pesanan telah selesai dan tidak dapat dibatalkan.
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
 
           </div>
@@ -996,5 +1117,124 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
         }
       `}</style>
     </Dialog>
+
+    {/* ── Cancel Order Confirmation Dialog ─────────────────────────────────── */}
+    <Dialog
+      header={
+        <div className="flex items-center gap-2 text-red-600 font-bold text-base">
+          <XCircle className="w-5 h-5 text-red-600" />
+          <span>Konfirmasi Pembatalan Pesanan</span>
+        </div>
+      }
+      visible={showCancelDialog}
+      style={{ width: '90vw', maxWidth: '520px' }}
+      onHide={() => {
+        if (!isCancelling) setShowCancelDialog(false);
+      }}
+      footer={
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            label="Batal"
+            icon="pi pi-times"
+            className="p-button-text p-button-secondary text-xs"
+            onClick={() => setShowCancelDialog(false)}
+            disabled={isCancelling}
+          />
+          <Button
+            type="button"
+            label={isCancelling ? 'Membatalkan...' : 'Konfirmasi Batalkan Pesanan'}
+            icon={isCancelling ? 'pi pi-spin pi-spinner' : 'pi pi-check'}
+            className="p-button-danger text-xs font-semibold"
+            onClick={handleConfirmCancelOrder}
+            disabled={isCancelling}
+          />
+        </div>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingTop: 4 }}>
+        {/* Order Info Summary */}
+        <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 space-y-1.5 text-xs">
+          <div className="flex justify-between">
+            <span className="text-gray-500">Nomor Pesanan:</span>
+            <span className="font-mono font-bold text-gray-800">{order.order_number}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500">Pelanggan:</span>
+            <span className="font-semibold text-gray-800">{order.customer?.name || order.shipping_name}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500">Total Tagihan:</span>
+            <span className="font-bold text-pink-600">{formatRupiah(order.total)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500">Status Saat Ini:</span>
+            <span className="font-medium text-gray-700">{getOrderStatusLabel(order.status)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-gray-500">Status Pembayaran:</span>
+            <span className="font-medium text-gray-700">{getPaymentStatusLabel(order.payment_status)}</span>
+          </div>
+        </div>
+
+        {/* Refund Notice if Paid */}
+        {order.payment_status === 'paid' && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800 flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-amber-900">Perhatian Refund</p>
+              <p className="mt-0.5 text-amber-700">
+                Pesanan ini berstatus <strong>Sudah Dibayar</strong>. Pembatalan akan otomatis mengembalikan stok produk ke sistem dan mencatat kebutuhan penanganan refund manual. Sistem tidak memproses pengembalian dana otomatis ke rekening bank pelanggan.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Error Message */}
+        {cancelError && (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-700 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{cancelError}</span>
+          </div>
+        )}
+
+        {/* Form */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div>
+            <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>
+              Alasan Pembatalan <span style={{ color: '#ef4444' }}>*</span>
+            </label>
+            <Dropdown
+              value={cancelReason}
+              options={ADMIN_CANCEL_REASONS}
+              onChange={(e) => {
+                setCancelReason(e.value);
+                setCancelError(null);
+              }}
+              placeholder="Pilih Alasan Pembatalan"
+              className="w-full text-xs"
+            />
+          </div>
+
+          <div>
+            <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#374151', display: 'block', marginBottom: 4 }}>
+              Keterangan Tambahan {cancelReason === 'Alasan lainnya' ? <span style={{ color: '#ef4444' }}>* (Wajib diisi)</span> : <span style={{ color: '#9ca3af', fontWeight: 400 }}>(Opsional)</span>}
+            </label>
+            <InputTextarea
+              rows={3}
+              value={cancelNotes}
+              onChange={(e) => {
+                setCancelNotes(e.target.value);
+                setCancelError(null);
+              }}
+              placeholder={cancelReason === 'Alasan lainnya' ? 'Wajib menuliskan alasan detail pembatalan pesanan...' : 'Catatan opsional mengenai pembatalan pesanan...'}
+              className="w-full text-xs"
+              style={{ resize: 'none' }}
+            />
+          </div>
+        </div>
+      </div>
+    </Dialog>
+  </>
   );
 };

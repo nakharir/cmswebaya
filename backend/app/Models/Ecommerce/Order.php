@@ -74,6 +74,13 @@ class Order extends Model
         'subtotal',
         'shipping_cost',
         'total',
+        'cancelled_at',
+        'cancelled_by',
+        'cancelled_by_id',
+        'cancellation_reason',
+        'cancellation_notes',
+        'requires_refund',
+        'refund_status',
     ];
 
     protected $casts = [
@@ -81,6 +88,8 @@ class Order extends Model
         'shipping_cost' => 'float',
         'total' => 'float',
         'total_weight' => 'integer',
+        'cancelled_at' => 'datetime',
+        'requires_refund' => 'boolean',
     ];
 
     public function customer(): BelongsTo
@@ -88,8 +97,18 @@ class Order extends Model
         return $this->belongsTo(User::class, 'customer_id');
     }
 
+    public function cancelledByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by_id');
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class, 'order_id');
+    }
+
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(OrderStatusHistory::class, 'order_id')->orderBy('created_at', 'asc');
     }
 }

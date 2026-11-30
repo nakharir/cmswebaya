@@ -11,6 +11,7 @@ use App\Models\Ecommerce\Product;
 use App\Models\Ecommerce\ProductVariant;
 use App\Models\User;
 use App\Notifications\NewOrderAdminNotification;
+use App\Services\Ecommerce\OrderCancellationService;
 use App\Services\Ecommerce\OrderNumberGenerator;
 use App\Services\Ecommerce\ShippingRateService;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -20,6 +21,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
 {
@@ -37,7 +39,7 @@ class OrderController extends Controller
     {
         $orders = $request->user()
             ->orders()
-            ->with(['items.product.primaryImage', 'customer'])
+            ->with(['items.product.primaryImage', 'customer', 'statusHistories', 'cancelledByUser'])
             ->orderBy('id', 'desc')
             ->get();
 
@@ -49,7 +51,7 @@ class OrderController extends Controller
      */
     public function show(Request $request, int $id): OrderResource|JsonResponse
     {
-        $order = Order::with(['items.product.primaryImage', 'customer'])->find($id);
+        $order = Order::with(['items.product.primaryImage', 'customer', 'statusHistories', 'cancelledByUser'])->find($id);
 
         if (!$order) {
             return response()->json([
@@ -64,6 +66,55 @@ class OrderController extends Controller
         }
 
         return new OrderResource($order);
+    }
+
+    /**
+     * Customer cancels their own order.
+     */
+    public function cancel(Request $request, int $id): JsonResponse|OrderResource
+    {
+        $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+            'notes' => [
+                Rule::requiredIf(function () use ($request) {
+                    $reason = strtolower(trim((string) $request->input('reason', '')));
+                    return in_array($reason, ['alasan lainnya', 'lainnya']);
+                }),
+                'nullable',
+                'string',
+                'max:1000',
+            ],
+        ], [
+            'reason.required' => 'Alasan pembatalan wajib diisi.',
+            'reason.max' => 'Alasan pembatalan maksimal 255 karakter.',
+            'notes.required' => 'Keterangan wajib diisi jika memilih alasan lainnya.',
+            'notes.max' => 'Keterangan pembatalan maksimal 1000 karakter.',
+        ]);
+
+        $order = Order::with(['items', 'customer'])->find($id);
+
+        if (!$order) {
+            return response()->json([
+                'message' => 'Pesanan tidak ditemukan.',
+            ], 404);
+        }
+
+        if ((int) $order->customer_id !== (int) $request->user()->id) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki hak akses ke pesanan ini.',
+            ], 403);
+        }
+
+        $cancellationService = app(OrderCancellationService::class);
+        $cancelledOrder = $cancellationService->cancel(
+            $order,
+            $request->user(),
+            'customer',
+            $request->input('reason'),
+            $request->input('notes')
+        );
+
+        return new OrderResource($cancelledOrder);
     }
 
     /**

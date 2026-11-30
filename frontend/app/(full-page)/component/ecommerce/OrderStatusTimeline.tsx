@@ -8,11 +8,20 @@ import {
   Truck,
   CircleCheck,
   XCircle,
+  AlertTriangle,
+  History,
 } from 'lucide-react';
-import { OrderStatus } from '@/types/ecommerce';
+import { OrderStatus, EcommerceOrderStatusHistory } from '@/types/ecommerce';
 
 interface OrderStatusTimelineProps {
   currentStatus: OrderStatus;
+  cancelledAt?: string | null;
+  cancelledBy?: 'admin' | 'customer' | string | null;
+  cancellationReason?: string | null;
+  cancellationNotes?: string | null;
+  requiresRefund?: boolean;
+  refundStatus?: string | null;
+  histories?: EcommerceOrderStatusHistory[];
 }
 
 const TIMELINE_STEPS: {
@@ -34,10 +43,6 @@ const STATUS_INDEX: Record<string, number> = {
   shipped: 3,
   completed: 4,
 };
-
-// ── Style helpers ────────────────────────────────────────────────────────────
-// Each step renders as a self-contained pill (icon + label side-by-side).
-// The connector line sits between pills so labels never escape their box.
 
 const pillStyle = (isCurrent: boolean, isCompleted: boolean): React.CSSProperties => {
   if (isCurrent) {
@@ -71,49 +76,176 @@ const iconBoxStyle = (isCurrent: boolean, isCompleted: boolean): React.CSSProper
   return { background: '#e5e7eb', color: '#9ca3af', borderRadius: 6 };
 };
 
-// ── Component ────────────────────────────────────────────────────────────────
+const formatDateTime = (dateString?: string | null) => {
+  if (!dateString) return '-';
+  try {
+    const d = new Date(dateString);
+    return new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(d);
+  } catch {
+    return dateString;
+  }
+};
+
 export const OrderStatusTimeline: React.FC<OrderStatusTimelineProps> = ({
   currentStatus,
+  cancelledAt,
+  cancelledBy,
+  cancellationReason,
+  cancellationNotes,
+  requiresRefund,
+  refundStatus,
+  histories = [],
 }) => {
   const isCancelled = currentStatus === 'cancelled';
 
   // ── Cancelled state ───────────────────────────────────────────────────────
   if (isCancelled) {
+    const cancelledByLabel =
+      cancelledBy === 'admin'
+        ? 'Admin'
+        : cancelledBy === 'customer'
+        ? 'Pelanggan'
+        : cancelledBy || 'Sistem / Admin';
+
     return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          background: '#fef2f2',
-          border: '1.5px solid #fca5a5',
-          borderRadius: 10,
-          padding: '10px 14px',
-        }}
-      >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div
           style={{
-            width: 36,
-            height: 36,
-            borderRadius: 8,
-            background: '#fee2e2',
-            border: '1.5px solid #f87171',
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
+            alignItems: 'flex-start',
+            gap: 12,
+            background: '#fef2f2',
+            border: '1.5px solid #fca5a5',
+            borderRadius: 10,
+            padding: '12px 16px',
           }}
         >
-          <XCircle style={{ width: 18, height: 18, color: '#dc2626' }} />
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 8,
+              background: '#fee2e2',
+              border: '1.5px solid #f87171',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              marginTop: 2,
+            }}
+          >
+            <XCircle style={{ width: 20, height: 20, color: '#dc2626' }} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+              <p style={{ margin: 0, fontSize: '0.875rem', fontWeight: 700, color: '#b91c1c', lineHeight: 1.3 }}>
+                Pesanan Dibatalkan
+              </p>
+              {cancelledAt && (
+                <span style={{ fontSize: '0.75rem', color: '#991b1b', fontWeight: 500 }}>
+                  {formatDateTime(cancelledAt)}
+                </span>
+              )}
+            </div>
+
+            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 3, fontSize: '0.8125rem' }}>
+              <div>
+                <span style={{ color: '#7f1d1d', fontWeight: 600 }}>Dibatalkan oleh: </span>
+                <span
+                  style={{
+                    display: 'inline-block',
+                    padding: '1px 8px',
+                    borderRadius: 4,
+                    fontSize: '0.75rem',
+                    fontWeight: 600,
+                    backgroundColor: cancelledBy === 'customer' ? '#e0e7ff' : '#fee2e2',
+                    color: cancelledBy === 'customer' ? '#3730a3' : '#991b1b',
+                  }}
+                >
+                  {cancelledByLabel}
+                </span>
+              </div>
+
+              {cancellationReason && (
+                <div>
+                  <span style={{ color: '#7f1d1d', fontWeight: 600 }}>Alasan: </span>
+                  <span style={{ color: '#991b1b' }}>{cancellationReason}</span>
+                </div>
+              )}
+
+              {cancellationNotes && (
+                <div>
+                  <span style={{ color: '#7f1d1d', fontWeight: 600 }}>Keterangan: </span>
+                  <span style={{ color: '#991b1b', fontStyle: 'italic' }}>{cancellationNotes}</span>
+                </div>
+              )}
+            </div>
+
+            {requiresRefund && (
+              <div
+                style={{
+                  marginTop: 10,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 12px',
+                  borderRadius: 6,
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  color: '#92400e',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                }}
+              >
+                <AlertTriangle style={{ width: 16, height: 16, color: '#d97706', flexShrink: 0 }} />
+                <span>
+                  Perhatian: Pembayaran telah diverifikasi sebelumnya. Diperlukan penanganan refund manual.
+                  {refundStatus && refundStatus !== 'none' && ` (Status refund: ${refundStatus})`}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
-        <div>
-          <p style={{ margin: 0, fontSize: '0.8125rem', fontWeight: 700, color: '#b91c1c', lineHeight: 1.3 }}>
-            Pesanan Dibatalkan
-          </p>
-          <p style={{ margin: '2px 0 0 0', fontSize: '0.75rem', color: '#ef4444', lineHeight: 1.4 }}>
-            Pesanan ini telah dibatalkan dan tidak dapat dilanjutkan.
-          </p>
-        </div>
+
+        {/* Status history summary if available */}
+        {histories.length > 0 && (
+          <div
+            style={{
+              padding: '8px 12px',
+              borderRadius: 8,
+              background: '#f9fafb',
+              border: '1px solid #e5e7eb',
+              fontSize: '0.75rem',
+              color: '#6b7280',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
+              <History style={{ width: 14, height: 14 }} />
+              <span>Riwayat Perubahan Status</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {histories.map((h, i) => (
+                <div key={h.id || i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span>
+                    Status diubah ke <strong>{h.status}</strong>
+                    {h.previous_status ? ` (dari ${h.previous_status})` : ''} oleh{' '}
+                    <span style={{ fontWeight: 500 }}>{h.changed_by_type}</span>
+                    {h.reason ? ` - ${h.reason}` : ''}
+                  </span>
+                  <span style={{ fontSize: '0.7rem', color: '#9ca3af' }}>
+                    {formatDateTime(h.created_at)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

@@ -590,3 +590,634 @@
 .notif-spin {
     animation: notifSpin 1s linear infinite;
 }
+
+@keyframes notifToastIn {
+    from {
+        opacity: 0;
+        transform: translateX(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   KREZOEMA — Notification History Page  (nh-*)
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Page wrapper ── */
+.nh-page {
+    background: #FFFFFF;
+    border: 1px solid #F0ECE6;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04);
+    overflow: hidden;
+}
+
+/* ── Header ── */
+.nh-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid #F4F0EC;
+
+    @media (max-width: 639px) {
+        flex-direction: column;
+        padding: 1rem;
+        gap: 0.875rem;
+    }
+}
+
+.nh-header-left {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    min-width: 0;
+}
+
+.nh-header-icon {
+    flex-shrink: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 10px;
+    background-color: #F8E4EB;
+    color: #D96C91;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nh-header-text {
+    min-width: 0;
+}
+
+.nh-header-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.nh-title {
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: #272329;
+    line-height: 1.3;
+    margin: 0;
+
+    @media (min-width: 640px) {
+        font-size: 1.25rem;
+    }
+}
+
+.nh-subtitle {
+    font-size: 0.75rem;
+    color: #9CA3AF;
+    margin: 0.2rem 0 0;
+    line-height: 1.4;
+}
+
+.nh-unread-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    border-radius: 999px;
+    background-color: #F8E4EB;
+    color: #B94F76;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* ── Header actions ── */
+.nh-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+
+    @media (max-width: 639px) {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
+.nh-btn-mark-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.4375rem 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid #F3C4D5;
+    background-color: #F8E4EB;
+    color: #B94F76;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    white-space: nowrap;
+    font-family: inherit;
+
+    &:hover:not(:disabled) {
+        background-color: #F3C4D5;
+        border-color: #D96C91;
+        color: #9A3B62;
+    }
+
+    &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+}
+
+.nh-btn-refresh {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 8px;
+    border: 1px solid #E5E7EB;
+    background-color: #FFFFFF;
+    color: #6B7280;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    flex-shrink: 0;
+
+    &:hover {
+        background-color: #F9FAFB;
+        border-color: #D1D5DB;
+        color: #374151;
+    }
+}
+
+/* ── Filter tabs ── */
+.nh-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: 0 1.5rem;
+    border-bottom: 1px solid #F4F0EC;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+
+    @media (max-width: 639px) {
+        padding: 0 1rem;
+    }
+}
+
+.nh-filter-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.6875rem 0.875rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #6B7280;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    transition: color 0.15s, border-color 0.15s;
+    font-family: inherit;
+    margin-bottom: -1px;
+
+    &:hover {
+        color: #374151;
+    }
+
+    &.active {
+        color: #B94F76;
+        font-weight: 600;
+        border-bottom-color: #D96C91;
+    }
+}
+
+.nh-filter-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    padding: 0 0.3125rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    border-radius: 999px;
+    background-color: #D96C91;
+    color: #FFFFFF;
+}
+
+/* ── List wrapper ── */
+.nh-list-wrap {
+    padding: 0;
+}
+
+/* ── State boxes (loading / empty / error) ── */
+.nh-state-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    text-align: center;
+    padding: 3.5rem 1.5rem;
+}
+
+.nh-state-icon {
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 12px;
+    background-color: #F8E4EB;
+    color: #D96C91;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nh-state-title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: #374151;
+    margin: 0;
+}
+
+.nh-state-desc {
+    font-size: 0.8125rem;
+    color: #9CA3AF;
+    margin: 0;
+    max-width: 28rem;
+    line-height: 1.5;
+}
+
+.nh-btn-retry {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.4375rem 1rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid #FCA5A5;
+    background-color: #FEF2F2;
+    color: #DC2626;
+    cursor: pointer;
+    transition: background-color 0.15s;
+    font-family: inherit;
+
+    &:hover {
+        background-color: #FEE2E2;
+    }
+}
+
+/* ── Notification list ── */
+.nh-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid #F4F0EC;
+}
+
+/* ── Single notification item ── */
+.nh-item {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid #F4F0EC;
+    cursor: pointer;
+    transition: background-color 0.12s;
+    background-color: #FFFFFF;
+
+    @media (max-width: 639px) {
+        padding: 0.875rem 1rem;
+        gap: 0.75rem;
+    }
+
+    &:last-child {
+        border-bottom: none;
+    }
+
+    &:hover {
+        background-color: #FAFAFA;
+    }
+
+    /* Unread: pink tint */
+    &.unread {
+        background-color: #FFF8FA;
+
+        &:hover {
+            background-color: #FEF0F5;
+        }
+    }
+
+    /* Cancelled unread: red tint */
+    &.unread.cancelled {
+        background-color: #FFF5F5;
+
+        &:hover {
+            background-color: #FEF2F2;
+        }
+    }
+}
+
+/* Garis indikator kiri */
+.nh-item-bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background-color: transparent;
+
+    .nh-item.unread & {
+        background-color: #D96C91;
+    }
+
+    .nh-item.unread.cancelled & {
+        background-color: #EF4444;
+    }
+}
+
+/* Ikon kategori */
+.nh-item-icon {
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 0.0625rem;
+
+    &.unread {
+        background-color: #F8E4EB;
+        color: #B94F76;
+    }
+
+    &.read {
+        background-color: #F3F4F6;
+        color: #9CA3AF;
+    }
+
+    &.cancelled {
+        background-color: #FEE2E2;
+        color: #DC2626;
+    }
+}
+
+/* Body konten */
+.nh-item-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.nh-item-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.1875rem;
+    flex-wrap: wrap;
+}
+
+.nh-item-title {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #6B7280;
+    line-height: 1.4;
+
+    &.unread {
+        font-weight: 600;
+        color: #272329;
+    }
+}
+
+.nh-item-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+.nh-badge-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.0625rem 0.4375rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+
+    &.new {
+        background-color: #F8E4EB;
+        color: #B94F76;
+    }
+
+    &.new.cancelled {
+        background-color: #FEE2E2;
+        color: #DC2626;
+    }
+
+    &.read {
+        background-color: #F3F4F6;
+        color: #9CA3AF;
+    }
+}
+
+.nh-badge-cancelled {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.0625rem 0.4375rem;
+    font-size: 0.625rem;
+    font-weight: 700;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    background-color: #FEE2E2;
+    color: #B91C1C;
+}
+
+.nh-item-order-num {
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    color: #374151;
+    letter-spacing: 0.03em;
+    margin: 0 0 0.3rem;
+
+    .nh-item.read & {
+        color: #6B7280;
+        font-weight: 600;
+    }
+}
+
+.nh-item-desc {
+    font-size: 0.8125rem;
+    color: #6B7280;
+    line-height: 1.5;
+    margin: 0 0 0.375rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+
+    strong {
+        color: #374151;
+        font-weight: 600;
+    }
+
+    .nh-item.read & {
+        color: #9CA3AF;
+
+        strong {
+            color: #6B7280;
+        }
+    }
+}
+
+.nh-item-amount {
+    font-weight: 700;
+    color: #B94F76;
+}
+
+.nh-item-cancel-reason {
+    color: #DC2626;
+    font-weight: 500;
+}
+
+.nh-item-time {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.6875rem;
+    color: #9CA3AF;
+    margin-top: 0;
+}
+
+/* Tombol aksi */
+.nh-item-action {
+    flex-shrink: 0;
+    align-self: center;
+
+    @media (max-width: 639px) {
+        align-self: flex-end;
+        margin-top: auto;
+    }
+}
+
+.nh-btn-view {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    padding: 0.3125rem 0.6875rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid #F3C4D5;
+    background-color: #F8E4EB;
+    color: #B94F76;
+    cursor: pointer;
+    transition: background-color 0.12s, border-color 0.12s;
+    white-space: nowrap;
+    font-family: inherit;
+
+    &:hover {
+        background-color: #F3C4D5;
+        border-color: #D96C91;
+    }
+}
+
+.nh-btn-view-label {
+    @media (max-width: 479px) {
+        display: none;
+    }
+}
+
+/* ── Pagination ── */
+.nh-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.875rem 1.5rem;
+    border-top: 1px solid #F4F0EC;
+
+    @media (max-width: 639px) {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 0.875rem 1rem;
+        gap: 0.5rem;
+    }
+}
+
+.nh-pagination-info {
+    font-size: 0.75rem;
+    color: #9CA3AF;
+    white-space: nowrap;
+
+    @media (max-width: 639px) {
+        text-align: center;
+    }
+}
+
+.nh-pagination-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+
+    @media (max-width: 639px) {
+        justify-content: center;
+    }
+}
+
+.nh-pagination-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 6px;
+    border: 1px solid #E5E7EB;
+    background-color: #FFFFFF;
+    color: #374151;
+    cursor: pointer;
+    transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+
+    &:hover:not(:disabled) {
+        background-color: #F9FAFB;
+        border-color: #D1D5DB;
+    }
+
+    &:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+}
+
+.nh-pagination-pages {
+    padding: 0 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #374151;
+    min-width: 3.5rem;
+    text-align: center;
+}
+
+/* ── Spin utility untuk nh-* ── */
+.nh-spin {
+    animation: notifSpin 0.9s linear infinite;
+}

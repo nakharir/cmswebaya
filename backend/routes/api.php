@@ -81,6 +81,7 @@ Route::prefix('ecommerce')->group(function () {
         Route::get('/orders/{id}', [\App\Http\Controllers\Ecommerce\OrderController::class, 'show']);
         Route::post('/orders/{id}/confirm-payment', [\App\Http\Controllers\Ecommerce\OrderController::class, 'confirmPayment']);
         Route::post('/orders/{id}/upload-proof', [\App\Http\Controllers\Ecommerce\OrderController::class, 'uploadTransferProof']);
+        Route::post('/orders/{id}/cancel', [\App\Http\Controllers\Ecommerce\OrderController::class, 'cancel']);
     });
 
     // Admin Endpoints — ALL protected by auth:sanctum + admin middleware
@@ -114,6 +115,7 @@ Route::prefix('ecommerce')->group(function () {
         Route::get('/orders', [\App\Http\Controllers\Ecommerce\AdminOrderController::class, 'index']);
         Route::get('/orders/{id}', [\App\Http\Controllers\Ecommerce\AdminOrderController::class, 'show']);
         Route::put('/orders/{id}', [\App\Http\Controllers\Ecommerce\AdminOrderController::class, 'update']);
+        Route::post('/orders/{id}/cancel', [\App\Http\Controllers\Ecommerce\AdminOrderController::class, 'cancel']);
 
         // Admin Dashboard Stats
         Route::get('/dashboard-stats', [\App\Http\Controllers\Ecommerce\AdminOrderController::class, 'dashboardStats']);

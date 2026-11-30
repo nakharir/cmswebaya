@@ -206,6 +206,15 @@ export interface EcommerceOrder {
   subtotal: number;
   shipping_cost: number;
   total: number;
+  cancelled_at?: string | null;
+  cancelled_by?: 'admin' | 'customer' | string | null;
+  cancelled_by_id?: number | null;
+  cancelled_by_name?: string | null;
+  cancellation_reason?: string | null;
+  cancellation_notes?: string | null;
+  requires_refund?: boolean;
+  refund_status?: 'none' | 'pending' | 'refunded' | string;
+  status_histories?: EcommerceOrderStatusHistory[];
   transfer_proof_url?: string | null;
   payment_details?: {
     bank_name: string;
@@ -217,6 +226,18 @@ export interface EcommerceOrder {
   customer?: EcommerceCustomerSnapshot | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface EcommerceOrderStatusHistory {
+  id: number;
+  order_id: number;
+  status: OrderStatus;
+  previous_status?: string | null;
+  changed_by_type: 'admin' | 'customer' | 'system';
+  changed_by_id?: number | null;
+  reason?: string | null;
+  notes?: string | null;
+  created_at?: string;
 }
 
 export interface OrderListParams {
@@ -234,6 +255,10 @@ export interface OrderNotificationData {
   total_amount: number;
   status?: string;
   payment_status?: string;
+  cancellation_reason?: string;
+  cancellation_notes?: string;
+  cancelled_by?: string;
+  notification_type?: string;
   message?: string;
   created_at: string;
 }

@@ -1,0 +1,4 @@
+# Folder Suara Notifikasi
+# Letakkan file `notification.mp3` di folder ini.
+# File ini akan digunakan sebagai suara notifikasi ketika ada pesanan baru masuk.
+# Contoh path referensi: /sounds/notification.mp3

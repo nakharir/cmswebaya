@@ -2,19 +2,18 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button } from 'primereact/button';
-import { Dropdown } from 'primereact/dropdown';
 import { Toast } from 'primereact/toast';
 import {
   Bell,
   CheckCheck,
   ShoppingCart,
   RefreshCw,
-  ExternalLink,
   Clock,
   Eye,
-  CheckCircle,
   Package,
+  XCircle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { AdminNotification } from '@/types/ecommerce';
 import { ecommerceService } from '@/app/api/ecommerce/ecommerceService';
@@ -24,9 +23,11 @@ interface NotificationHistoryProps {
   basePath?: string;
 }
 
-const FILTER_OPTIONS = [
-  { label: 'Semua Notifikasi', value: 'all' },
-  { label: 'Hanya Belum Dibaca', value: 'unread' },
+type FilterValue = 'all' | 'unread';
+
+const FILTERS: { label: string; value: FilterValue }[] = [
+  { label: 'Semua', value: 'all' },
+  { label: 'Belum Dibaca', value: 'unread' },
 ];
 
 export const NotificationHistory: React.FC<NotificationHistoryProps> = ({
@@ -37,9 +38,9 @@ export const NotificationHistory: React.FC<NotificationHistoryProps> = ({
 
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [selectedFilter, setSelectedFilter] = useState<string>('all');
+  const [selectedFilter, setSelectedFilter] = useState<FilterValue>('all');
   const [page, setPage] = useState<number>(1);
-  const [perPage, setPerPage] = useState<number>(10);
+  const [perPage] = useState<number>(10);
   const [totalRecords, setTotalRecords] = useState<number>(0);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -69,6 +70,20 @@ export const NotificationHistory: React.FC<NotificationHistoryProps> = ({
     fetchNotifications();
   }, [fetchNotifications]);
 
+  // ── Sinkronisasi saat NotificationBell mark-all dari dropdown ─────────────
+  // Bell men-dispatch 'notification-read' setelah mark-all berhasil
+  useEffect(() => {
+    const handleNotificationRead = () => {
+      // Re-fetch agar daftar & badge di halaman ini langsung terupdate
+      fetchNotifications();
+    };
+
+    window.addEventListener('notification-read', handleNotificationRead);
+    return () => {
+      window.removeEventListener('notification-read', handleNotificationRead);
+    };
+  }, [fetchNotifications]);
+
   const handleMarkAllAsRead = async () => {
     if (unreadCount === 0 || isMarkingAll) return;
 
@@ -79,6 +94,10 @@ export const NotificationHistory: React.FC<NotificationHistoryProps> = ({
         prev.map((item) => ({ ...item, is_read: true, read_at: new Date().toISOString() }))
       );
       setUnreadCount(0);
+      // Beri sinyal ke NotificationBell agar badge-nya langsung terupdate
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('notification-read'));
+      }
       toast.current?.show({
         severity: 'success',
         summary: 'Berhasil',
@@ -107,6 +126,10 @@ export const NotificationHistory: React.FC<NotificationHistoryProps> = ({
           )
         );
         setUnreadCount((prev) => Math.max(0, prev - 1));
+        // Beri sinyal ke NotificationBell agar badge-nya langsung terupdate
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('notification-read'));
+        }
       } catch {
         // Non-blocking error
       }
@@ -121,211 +144,275 @@ export const NotificationHistory: React.FC<NotificationHistoryProps> = ({
 
   const totalPages = Math.ceil(totalRecords / perPage) || 1;
 
+  /* ── helper: label rentang item yang ditampilkan ── */
+  const rangeStart = totalRecords === 0 ? 0 : (page - 1) * perPage + 1;
+  const rangeEnd = Math.min(page * perPage, totalRecords);
+
   return (
-    <div className="card shadow-sm border border-gray-200 rounded-xl p-4 sm:p-6 bg-white">
+    <div className="nh-page">
       <Toast ref={toast} />
 
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
-        <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: '#F8E4EB', color: '#D96C91' }}
-          >
+      {/* ══════════════════════════════════════════
+          HEADER
+      ══════════════════════════════════════════ */}
+      <div className="nh-header">
+        <div className="nh-header-left">
+          {/* Ikon dekoratif */}
+          <div className="nh-header-icon">
             <Bell className="w-5 h-5" />
           </div>
-          <div>
-            <h1 className="text-lg sm:text-xl font-bold text-gray-900 leading-tight">
-              Riwayat Notifikasi Pesanan
-            </h1>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Kelola dan pantau seluruh aktivitas pesanan masuk dari pelanggan
+
+          {/* Judul + badge */}
+          <div className="nh-header-text">
+            <div className="nh-header-title-row">
+              <h1 className="nh-title">Notifikasi</h1>
+              {unreadCount > 0 && (
+                <span className="nh-unread-badge">{unreadCount} belum dibaca</span>
+              )}
+            </div>
+            <p className="nh-subtitle">
+              Pantau seluruh aktivitas pesanan masuk dari pelanggan
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Filter Dropdown */}
-          <div className="w-48">
-            <Dropdown
-              value={selectedFilter}
-              options={FILTER_OPTIONS}
-              onChange={(e) => {
-                setSelectedFilter(e.value);
-                setPage(1);
-              }}
-              className="w-full text-xs"
-            />
-          </div>
-
-          {/* Mark All as Read Button */}
+        {/* Aksi kanan */}
+        <div className="nh-header-actions">
           {unreadCount > 0 && (
-            <Button
+            <button
               type="button"
-              label={isMarkingAll ? 'Menandai...' : 'Tandai Semua Dibaca'}
-              icon={<CheckCheck className="w-4 h-4 mr-1.5" />}
               onClick={handleMarkAllAsRead}
               disabled={isMarkingAll}
-              className="p-button-outlined p-button-secondary text-xs h-9"
-            />
+              className="nh-btn-mark-all"
+            >
+              <CheckCheck className="w-3.5 h-3.5" />
+              <span>{isMarkingAll ? 'Menandai…' : 'Tandai Semua Dibaca'}</span>
+            </button>
           )}
-
-          {/* Refresh Button */}
-          <Button
+          <button
             type="button"
-            icon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />}
             onClick={() => fetchNotifications()}
-            className="p-button-outlined p-button-secondary text-xs h-9"
-            tooltip="Segarkan"
-            tooltipOptions={{ position: 'top' }}
-          />
+            className="nh-btn-refresh"
+            title="Segarkan"
+            aria-label="Segarkan"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'nh-spin' : ''}`} />
+          </button>
         </div>
       </div>
 
-      {/* ── Content List ── */}
-      <div className="mt-4">
-        {loading ? (
-          <div className="py-16 flex flex-col items-center justify-center text-gray-400 gap-2">
-            <RefreshCw className="w-7 h-7 animate-spin text-pink-500" />
-            <span className="text-xs font-medium">Memuat riwayat notifikasi...</span>
+      {/* ══════════════════════════════════════════
+          FILTER TABS
+      ══════════════════════════════════════════ */}
+      <div className="nh-filter-bar">
+        {FILTERS.map((f) => (
+          <button
+            key={f.value}
+            type="button"
+            onClick={() => {
+              setSelectedFilter(f.value);
+              setPage(1);
+            }}
+            className={`nh-filter-tab ${selectedFilter === f.value ? 'active' : ''}`}
+          >
+            {f.label}
+            {f.value === 'unread' && unreadCount > 0 && (
+              <span className="nh-filter-count">{unreadCount}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* ══════════════════════════════════════════
+          DAFTAR NOTIFIKASI
+      ══════════════════════════════════════════ */}
+      <div className="nh-list-wrap">
+
+        {/* ── Loading ── */}
+        {loading && (
+          <div className="nh-state-box">
+            <RefreshCw className="nh-spin" style={{ width: 28, height: 28, color: '#D96C91' }} />
+            <p className="nh-state-title">Memuat notifikasi…</p>
           </div>
-        ) : errorMessage ? (
-          <div className="py-12 text-center">
-            <p className="text-sm text-red-600 mb-3">{errorMessage}</p>
-            <Button
-              label="Coba Lagi"
-              icon="pi pi-refresh"
+        )}
+
+        {/* ── Error ── */}
+        {!loading && errorMessage && (
+          <div className="nh-state-box">
+            <div className="nh-state-icon" style={{ backgroundColor: '#FEE2E2', color: '#DC2626' }}>
+              <XCircle className="w-6 h-6" />
+            </div>
+            <p className="nh-state-title">Gagal memuat notifikasi</p>
+            <p className="nh-state-desc">{errorMessage}</p>
+            <button
+              type="button"
               onClick={() => fetchNotifications()}
-              className="p-button-sm p-button-outlined p-button-danger text-xs"
-            />
-          </div>
-        ) : notifications.length === 0 ? (
-          <div className="py-16 flex flex-col items-center justify-center text-center text-gray-400 gap-3">
-            <div
-              className="w-16 h-16 rounded-2xl flex items-center justify-center"
-              style={{ backgroundColor: '#F8E4EB', color: '#D96C91' }}
+              className="nh-btn-retry"
             >
-              <Package className="w-8 h-8" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-gray-700">Tidak ada notifikasi ditemukan</p>
-              <p className="text-xs text-gray-400 mt-1">
-                {selectedFilter === 'unread'
-                  ? 'Semua notifikasi telah dibaca.'
-                  : 'Belum ada notifikasi pesanan yang tercatat.'}
-              </p>
-            </div>
+              Coba Lagi
+            </button>
           </div>
-        ) : (
-          <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl overflow-hidden">
+        )}
+
+        {/* ── Empty ── */}
+        {!loading && !errorMessage && notifications.length === 0 && (
+          <div className="nh-state-box">
+            <div className="nh-state-icon">
+              <Package className="w-7 h-7" />
+            </div>
+            <p className="nh-state-title">
+              {selectedFilter === 'unread'
+                ? 'Semua sudah dibaca'
+                : 'Belum ada notifikasi'}
+            </p>
+            <p className="nh-state-desc">
+              {selectedFilter === 'unread'
+                ? 'Tidak ada notifikasi yang belum dibaca saat ini.'
+                : 'Notifikasi pesanan baru akan muncul di sini secara otomatis.'}
+            </p>
+          </div>
+        )}
+
+        {/* ── List ── */}
+        {!loading && !errorMessage && notifications.length > 0 && (
+          <ul className="nh-list">
             {notifications.map((item) => {
               const isUnread = !item.is_read;
               const data = item.data || {};
+              const isCancelled =
+                item.type?.includes('OrderCancelled') ||
+                data.notification_type === 'order_cancelled' ||
+                data.status === 'cancelled';
 
               return (
-                <div
+                <li
                   key={item.id}
                   onClick={() => handleNotificationClick(item)}
-                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors cursor-pointer hover:bg-gray-50/80"
-                  style={{
-                    backgroundColor: isUnread ? '#FFF8FA' : '#FFFFFF',
-                    borderLeft: isUnread ? '4px solid #D96C91' : '4px solid transparent',
-                  }}
+                  className={`nh-item ${isUnread ? 'unread' : 'read'} ${isCancelled ? 'cancelled' : ''}`}
                 >
-                  <div className="flex items-start gap-3.5 min-w-0">
-                    {/* Icon */}
-                    <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
-                      style={{
-                        backgroundColor: isUnread ? '#F8E4EB' : '#F3F4F6',
-                        color: isUnread ? '#B94F76' : '#9CA3AF',
-                      }}
-                    >
-                      <ShoppingCart className="w-5 h-5" />
-                    </div>
+                  {/* Indikator garis kiri */}
+                  <span className="nh-item-bar" aria-hidden="true" />
 
-                    {/* Notification info */}
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <span
-                          className={`font-mono text-sm tracking-tight ${
-                            isUnread ? 'font-bold text-gray-900' : 'font-semibold text-gray-700'
-                          }`}
-                        >
-                          {data.order_number || 'Pesanan Baru'}
-                        </span>
+                  {/* Ikon kategori */}
+                  <div className={`nh-item-icon ${isCancelled ? 'cancelled' : isUnread ? 'unread' : 'read'}`}>
+                    {isCancelled
+                      ? <XCircle className="w-4 h-4" />
+                      : <ShoppingCart className="w-4 h-4" />
+                    }
+                  </div>
 
-                        {isUnread ? (
-                          <span
-                            className="px-2 py-0.5 text-[11px] font-bold rounded-full"
-                            style={{ backgroundColor: '#F8E4EB', color: '#B94F76' }}
-                          >
+                  {/* Konten utama */}
+                  <div className="nh-item-body">
+                    {/* Baris atas: judul + badges */}
+                    <div className="nh-item-top">
+                      <span className={`nh-item-title ${isUnread ? 'unread' : ''}`}>
+                        {isCancelled ? 'Pesanan Dibatalkan' : 'Pesanan Baru Masuk'}
+                      </span>
+                      <div className="nh-item-badges">
+                        {isUnread && (
+                          <span className={`nh-badge-status new ${isCancelled ? 'cancelled' : ''}`}>
                             Baru
                           </span>
-                        ) : (
-                          <span className="px-2 py-0.5 text-[11px] font-medium text-gray-400 bg-gray-100 rounded-full">
-                            Sudah Dibaca
-                          </span>
+                        )}
+                        {!isUnread && (
+                          <span className="nh-badge-status read">Dibaca</span>
+                        )}
+                        {isCancelled && (
+                          <span className="nh-badge-cancelled">Dibatalkan</span>
                         )}
                       </div>
+                    </div>
 
-                      <p className="text-xs text-gray-600 mb-1.5">
-                        Pesanan dari <strong className="text-gray-800">{data.customer_name || 'Pelanggan'}</strong>
-                        {' '}dengan total pembayaran{' '}
-                        <span className="font-bold text-pink-600">
-                          {formatRupiah(data.total_amount)}
-                        </span>
-                      </p>
+                    {/* Nomor pesanan */}
+                    {data.order_number && (
+                      <p className="nh-item-order-num">{data.order_number}</p>
+                    )}
 
-                      <div className="flex items-center gap-1.5 text-xs text-gray-400">
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>{formatTimeAgo(item.created_at || data.created_at)}</span>
-                      </div>
+                    {/* Deskripsi */}
+                    <p className="nh-item-desc">
+                      {isCancelled ? (
+                        <>
+                          Pesanan dari{' '}
+                          <strong>{data.customer_name || 'Pelanggan'}</strong>{' '}
+                          telah dibatalkan.
+                          {data.cancellation_reason && (
+                            <span className="nh-item-cancel-reason">
+                              {' '}Alasan: {data.cancellation_reason}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          Pesanan dari{' '}
+                          <strong>{data.customer_name || 'Pelanggan'}</strong>{' '}
+                          dengan total{' '}
+                          <span className="nh-item-amount">{formatRupiah(data.total_amount)}</span>
+                        </>
+                      )}
+                    </p>
+
+                    {/* Waktu */}
+                    <div className="nh-item-time">
+                      <Clock className="w-3 h-3" />
+                      <span>{formatTimeAgo(item.created_at || data.created_at)}</span>
                     </div>
                   </div>
 
-                  {/* Action Button */}
-                  <div className="sm:self-center shrink-0">
+                  {/* Tombol aksi */}
+                  <div className="nh-item-action">
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                      style={{
-                        backgroundColor: '#F8E4EB',
-                        color: '#B94F76',
-                        border: '1px solid #F3C4D5',
+                      className="nh-btn-view"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleNotificationClick(item);
                       }}
+                      aria-label="Lihat Pesanan"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      <span>Lihat Pesanan</span>
+                      <span className="nh-btn-view-label">Lihat</span>
                     </button>
                   </div>
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
       </div>
 
-      {/* ── Pagination ── */}
+      {/* ══════════════════════════════════════════
+          PAGINATION
+      ══════════════════════════════════════════ */}
       {totalRecords > perPage && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 mt-4 border-t border-gray-100">
-          <span className="text-xs text-gray-500">
-            Menampilkan halaman {page} dari {totalPages} ({totalRecords} total notifikasi)
+        <div className="nh-pagination">
+          <span className="nh-pagination-info">
+            {rangeStart}–{rangeEnd} dari {totalRecords} notifikasi
           </span>
 
-          <div className="flex items-center gap-1">
-            <Button
-              label="Sebelumnya"
+          <div className="nh-pagination-nav">
+            <button
+              type="button"
+              className="nh-pagination-btn"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="p-button-sm p-button-outlined p-button-secondary text-xs h-8"
-            />
-            <Button
-              label="Selanjutnya"
+              aria-label="Halaman sebelumnya"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <span className="nh-pagination-pages">
+              {page} / {totalPages}
+            </span>
+
+            <button
+              type="button"
+              className="nh-pagination-btn"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="p-button-sm p-button-outlined p-button-secondary text-xs h-8"
-            />
+              aria-label="Halaman berikutnya"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         </div>
       )}

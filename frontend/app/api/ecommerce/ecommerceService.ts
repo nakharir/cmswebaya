@@ -245,6 +245,18 @@ export const ecommerceService = {
   },
 
   /**
+   * Cancel an order by Admin
+   * POST /api/ecommerce/admin/orders/{id}/cancel
+   */
+  async cancelOrder(id: number, reason: string, notes?: string): Promise<EcommerceOrder> {
+    const response = await apiClient.post(`/ecommerce/admin/orders/${id}/cancel`, {
+      reason,
+      notes,
+    });
+    return response.data?.data ?? response.data;
+  },
+
+  /**
    * Get orders for authenticated customer
    * GET /api/ecommerce/orders
    */
@@ -259,6 +271,18 @@ export const ecommerceService = {
    */
   async getCustomerOrder(id: number): Promise<EcommerceOrder> {
     const response = await apiClient.get(`/ecommerce/orders/${id}`);
+    return response.data?.data ?? response.data;
+  },
+
+  /**
+   * Cancel order by Customer
+   * POST /api/ecommerce/orders/{id}/cancel
+   */
+  async cancelCustomerOrder(id: number, reason: string, notes?: string): Promise<EcommerceOrder> {
+    const response = await apiClient.post(`/ecommerce/orders/${id}/cancel`, {
+      reason,
+      notes,
+    });
     return response.data?.data ?? response.data;
   },
 
