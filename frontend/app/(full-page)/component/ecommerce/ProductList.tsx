@@ -68,6 +68,7 @@ export const ProductList: React.FC<ProductListProps> = ({
   // Selected Product for Detail
   const [detailProduct, setDetailProduct] = useState<EcommerceProduct | null>(null);
   const [showDetailDialog, setShowDetailDialog] = useState<boolean>(false);
+  const [hasOpenedDetail, setHasOpenedDetail] = useState<boolean>(false);
 
   // Selected Product for Delete
   const [productToDelete, setProductToDelete] = useState<EcommerceProduct | null>(null);
@@ -193,6 +194,7 @@ export const ProductList: React.FC<ProductListProps> = ({
     } catch {
       setDetailProduct(prod);
     }
+    setHasOpenedDetail(true);
     setShowDetailDialog(true);
   };
 
@@ -591,7 +593,7 @@ export const ProductList: React.FC<ProductListProps> = ({
       </div>
 
       {/* Product Detail Dialog */}
-      {showDetailDialog && (
+      {hasOpenedDetail && (
         <ProductDetailDialog
           product={detailProduct}
           visible={showDetailDialog}
