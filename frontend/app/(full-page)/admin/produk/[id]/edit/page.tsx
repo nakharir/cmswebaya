@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { ProgressSpinner } from 'primereact/progressspinner';
 import { Button } from 'primereact/button';
@@ -8,7 +9,12 @@ import { AlertCircle, ArrowLeft } from 'lucide-react';
 import { EcommerceProduct } from '@/types/ecommerce';
 import { ecommerceService } from '@/app/api/ecommerce/ecommerceService';
 import { extractErrorMessage } from '@/app/api/ecommerce/client';
-import { ProductForm } from '@/app/(full-page)/component/ecommerce/ProductForm';
+import { PageLoadingFallback } from '@/app/(full-page)/component/PageLoadingFallback';
+
+const ProductForm = dynamic(
+  () => import('@/app/(full-page)/component/ecommerce/ProductForm').then((mod) => mod.ProductForm),
+  { loading: () => <PageLoadingFallback label="Memuat form produk..." /> }
+);
 
 export default function AdminProdukEditPage() {
   const params = useParams();

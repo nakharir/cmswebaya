@@ -3,7 +3,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEventListener, useMountEffect, useUnmountEffect } from 'primereact/hooks';
-import React, { useContext, useEffect, useRef } from 'react';
+import React, { Suspense, useContext, useEffect, useRef } from 'react';
 import { classNames } from 'primereact/utils';
 import AppFooter from './AppFooter';
 import AppSidebar from './AppSidebar';
@@ -13,6 +13,17 @@ import { LayoutContext } from './context/layoutcontext';
 import { PrimeReactContext } from 'primereact/api';
 import { ChildContainerProps, LayoutState, AppTopbarRef } from '@/types';
 import { usePathname, useSearchParams } from 'next/navigation';
+
+const LayoutRouteEffect = ({ onRouteChange }: { onRouteChange: () => void }) => {
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+
+    useEffect(() => {
+        onRouteChange();
+    }, [pathname, searchParams]);
+
+    return null;
+};
 
 const Layout = ({ children }: ChildContainerProps) => {
     const { layoutConfig, layoutState, setLayoutState } = useContext(LayoutContext);
@@ -35,12 +46,10 @@ const Layout = ({ children }: ChildContainerProps) => {
         }
     });
 
-    const pathname = usePathname();
-    const searchParams = useSearchParams();
-    useEffect(() => {
+    const handleRouteChange = () => {
         hideMenu();
         hideProfileMenu();
-    }, [pathname, searchParams]);
+    };
 
     const [bindProfileMenuOutsideClickListener, unbindProfileMenuOutsideClickListener] = useEventListener({
         type: 'click',
@@ -124,6 +133,9 @@ const Layout = ({ children }: ChildContainerProps) => {
 
     return (
         <React.Fragment>
+            <Suspense fallback={null}>
+                <LayoutRouteEffect onRouteChange={handleRouteChange} />
+            </Suspense>
             <div className={containerClass}>
                 <AppTopbar ref={topbarRef} />
                 <div ref={sidebarRef} className="layout-sidebar">

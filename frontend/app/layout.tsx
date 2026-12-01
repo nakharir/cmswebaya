@@ -1,6 +1,4 @@
-'use client';
-import { LayoutProvider } from '../layout/context/layoutcontext';
-import { PrimeReactProvider } from 'primereact/api';
+import { Providers } from './providers';
 import 'primereact/resources/primereact.css';
 import 'primeflex/primeflex.css';
 import 'primeicons/primeicons.css';
@@ -21,9 +19,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
                 <link rel="icon" href={BRANDING_ASSETS.favicon} type="image/png" />
             </head>
             <body>
-                <PrimeReactProvider>
-                    <LayoutProvider>{children}</LayoutProvider>
-                </PrimeReactProvider>
+                <Providers>{children}</Providers>
             </body>
         </html>
     );

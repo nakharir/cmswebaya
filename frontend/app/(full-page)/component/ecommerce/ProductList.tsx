@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from 'primereact/button';
@@ -28,7 +29,11 @@ import {
 import { EcommerceProduct, EcommerceCategory, ProductListParams } from '@/types/ecommerce';
 import { ecommerceService } from '@/app/api/ecommerce/ecommerceService';
 import { formatRupiah, getImageUrl, extractErrorMessage } from '@/app/api/ecommerce/client';
-import { ProductDetailDialog } from './ProductDetailDialog';
+
+const ProductDetailDialog = dynamic(
+  () => import('./ProductDetailDialog').then((mod) => mod.ProductDetailDialog),
+  { ssr: false }
+);
 
 interface ProductListProps {
   basePath: string; // e.g. '/admin/produk' or '/operator/produk'
@@ -586,12 +591,14 @@ export const ProductList: React.FC<ProductListProps> = ({
       </div>
 
       {/* Product Detail Dialog */}
-      <ProductDetailDialog
-        product={detailProduct}
-        visible={showDetailDialog}
-        onHide={() => setShowDetailDialog(false)}
-        onEdit={canEdit ? (id) => router.push(`${basePath}/${id}/edit`) : undefined}
-      />
+      {showDetailDialog && (
+        <ProductDetailDialog
+          product={detailProduct}
+          visible={showDetailDialog}
+          onHide={() => setShowDetailDialog(false)}
+          onEdit={canEdit ? (id) => router.push(`${basePath}/${id}/edit`) : undefined}
+        />
+      )}
 
       {/* Delete Confirmation Dialog */}
       <Dialog
