@@ -34,6 +34,10 @@ class OrderItemResource extends JsonResource
             'weight' => (int) ($this->weight ?? 250),
             'quantity' => (int) $this->quantity,
             'subtotal' => (float) $this->subtotal,
+            'is_reviewed' => $this->relationLoaded('review') ? $this->review !== null : false,
+            'review' => $this->whenLoaded('review', function () {
+                return $this->review ? new ProductReviewResource($this->review) : null;
+            }),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

@@ -76,4 +76,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(\App\Models\Ecommerce\Order::class, 'customer_id');
     }
+
+    public function reviews(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(\App\Models\Ecommerce\ProductReview::class, 'user_id');
+    }
 }

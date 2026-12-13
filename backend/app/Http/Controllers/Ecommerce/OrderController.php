@@ -39,7 +39,7 @@ class OrderController extends Controller
     {
         $orders = $request->user()
             ->orders()
-            ->with(['items.product.primaryImage', 'customer', 'statusHistories', 'cancelledByUser'])
+            ->with(['items.product.primaryImage', 'items.review.media', 'items.review.user', 'customer', 'statusHistories', 'cancelledByUser'])
             ->orderBy('id', 'desc')
             ->get();
 
@@ -51,7 +51,7 @@ class OrderController extends Controller
      */
     public function show(Request $request, int $id): OrderResource|JsonResponse
     {
-        $order = Order::with(['items.product.primaryImage', 'customer', 'statusHistories', 'cancelledByUser'])->find($id);
+        $order = Order::with(['items.product.primaryImage', 'items.review.media', 'items.review.user', 'customer', 'statusHistories', 'cancelledByUser'])->find($id);
 
         if (!$order) {
             return response()->json([

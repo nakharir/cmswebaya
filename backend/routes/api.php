@@ -48,6 +48,8 @@ Route::prefix('ecommerce')->group(function () {
     Route::get('/categories', [\App\Http\Controllers\Ecommerce\CategoryController::class, 'index']);
     Route::get('/products', [\App\Http\Controllers\Ecommerce\ProductController::class, 'index']);
     Route::get('/products/{slug}', [\App\Http\Controllers\Ecommerce\ProductController::class, 'show']);
+    Route::get('/products/{slug}/reviews', [\App\Http\Controllers\Ecommerce\ProductReviewController::class, 'indexByProduct']);
+    Route::get('/products/{slug}/rating-stats', [\App\Http\Controllers\Ecommerce\ProductReviewController::class, 'statsByProduct']);
 
     // Customer Authentication (Stage 12)
     Route::prefix('auth')->group(function () {
@@ -82,6 +84,11 @@ Route::prefix('ecommerce')->group(function () {
         Route::post('/orders/{id}/confirm-payment', [\App\Http\Controllers\Ecommerce\OrderController::class, 'confirmPayment']);
         Route::post('/orders/{id}/upload-proof', [\App\Http\Controllers\Ecommerce\OrderController::class, 'uploadTransferProof']);
         Route::post('/orders/{id}/cancel', [\App\Http\Controllers\Ecommerce\OrderController::class, 'cancel']);
+
+        // Customer Product Reviews
+        Route::post('/reviews', [\App\Http\Controllers\Ecommerce\ProductReviewController::class, 'store']);
+        Route::get('/reviews/my', [\App\Http\Controllers\Ecommerce\ProductReviewController::class, 'myReviews']);
+        Route::get('/order-items/{orderItemId}/review-status', [\App\Http\Controllers\Ecommerce\ProductReviewController::class, 'orderItemStatus']);
     });
 
     // Admin Endpoints — ALL protected by auth:sanctum + admin middleware
