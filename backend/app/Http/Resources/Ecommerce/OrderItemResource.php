@@ -31,7 +31,7 @@ class OrderItemResource extends JsonResource
             'sku' => $this->sku,
             'image_url' => $imageUrl,
             'unit_price' => (float) $this->unit_price,
-            'weight' => (int) ($this->weight ?? 250),
+            'weight' => ($this->weight !== null && (int) $this->weight > 0) ? (int) $this->weight : null,
             'quantity' => (int) $this->quantity,
             'subtotal' => (float) $this->subtotal,
             'is_reviewed' => $this->relationLoaded('review') ? $this->review !== null : false,

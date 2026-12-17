@@ -47,6 +47,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   const [slug, setSlug] = useState<string>('');
   const [material, setMaterial] = useState<string>('');
   const [basePrice, setBasePrice] = useState<number | null>(null);
+  const [weight, setWeight] = useState<number | null>(null);
   const [stock, setStock] = useState<number>(0);
   const [description, setDescription] = useState<string>('');
   const [isActive, setIsActive] = useState<boolean>(true);
@@ -84,6 +85,13 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       setSlug(initialData.slug || '');
       setMaterial(initialData.material || '');
       setBasePrice(initialData.base_price !== undefined ? Number(initialData.base_price) : null);
+      setWeight(
+        initialData.weight !== undefined &&
+          initialData.weight !== null &&
+          Number(initialData.weight) > 0
+          ? Number(initialData.weight)
+          : null
+      );
       setStock(initialData.stock !== undefined ? Number(initialData.stock) : 0);
       setDescription(initialData.description || '');
       setIsActive(initialData.is_active ?? true);
@@ -105,6 +113,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
 
     if (basePrice === null || basePrice === undefined || basePrice < 0) {
       errors.base_price = 'Harga dasar wajib diisi dengan angka positif.';
+    }
+
+    if (weight === null || weight === undefined || weight <= 0) {
+      errors.weight = 'Berat produk wajib diisi dengan angka positif (minimal 1 gram).';
     }
 
     if ((!variants || variants.length === 0) && (stock === null || stock === undefined || stock < 0)) {
@@ -141,6 +153,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           slug: slug.trim() || undefined,
           material: material.trim() || null,
           base_price: Number(basePrice),
+          weight: Number(weight),
           stock: hasVariants ? 0 : Number(stock || 0),
           description: description.trim() || null,
           is_active: isActive,
@@ -180,6 +193,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           slug: slug.trim() || undefined,
           material: material.trim() || null,
           base_price: Number(basePrice),
+          weight: Number(weight),
           stock: hasVariants ? 0 : Number(stock || 0),
           description: description.trim() || null,
           is_active: isActive,
@@ -394,7 +408,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     )}
                   </div>
 
-                  {variants.length === 0 ? (
+                  {variants.length === 0 && (
                     <div className="col-12 md:col-6">
                       <label htmlFor="product-stock" className="text-sm font-bold text-gray-800 block mb-1">
                         Stok Produk (Non-Variant) <span className="text-red-500">*</span>
@@ -414,27 +428,34 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                         <small className="p-error block mt-1">{fieldErrors.stock}</small>
                       )}
                     </div>
-                  ) : (
-                    <div className="col-12 md:col-6">
-                      <label htmlFor="product-slug" className="text-sm font-bold text-gray-800 block mb-1">
-                        Slug URL (Opsional)
-                      </label>
-                      <InputText
-                        id="product-slug"
-                        value={slug}
-                        onChange={(e) => setSlug(e.target.value)}
-                        placeholder="Otomatis diisi dari nama produk jika kosong"
-                        className={`font-mono text-sm ${fieldErrors.slug ? 'p-invalid' : ''}`}
-                      />
-                      {fieldErrors.slug && (
-                        <small className="p-error block mt-1">{fieldErrors.slug}</small>
-                      )}
-                    </div>
                   )}
                 </div>
 
-                {variants.length === 0 && (
-                  <div>
+                {/* Berat Produk (gram) & Slug URL */}
+                <div className="grid">
+                  <div className="col-12 md:col-6">
+                    <label htmlFor="product-weight" className="text-sm font-bold text-gray-800 block mb-1">
+                      Berat Produk (gram) <span className="text-red-500">*</span>
+                    </label>
+                    <InputNumber
+                      id="product-weight"
+                      value={weight}
+                      onValueChange={(e) => setWeight(e.value ?? null)}
+                      min={1}
+                      useGrouping={false}
+                      suffix=" gram"
+                      placeholder="Contoh: 150 gram"
+                      className={fieldErrors.weight ? 'p-invalid' : ''}
+                    />
+                    <small className="text-gray-500 block mt-1">
+                      Satuan berat dalam gram (gr) untuk perhitungan total berat pengiriman.
+                    </small>
+                    {fieldErrors.weight && (
+                      <small className="p-error block mt-1">{fieldErrors.weight}</small>
+                    )}
+                  </div>
+
+                  <div className="col-12 md:col-6">
                     <label htmlFor="product-slug" className="text-sm font-bold text-gray-800 block mb-1">
                       Slug URL (Opsional)
                     </label>
@@ -449,7 +470,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                       <small className="p-error block mt-1">{fieldErrors.slug}</small>
                     )}
                   </div>
-                )}
+                </div>
 
                 {/* Deskripsi */}
                 <div>

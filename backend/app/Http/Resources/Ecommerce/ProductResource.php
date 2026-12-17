@@ -24,7 +24,7 @@ class ProductResource extends JsonResource
             'description' => $this->description,
             'material' => $this->material,
             'base_price' => (float) $this->base_price,
-            'weight' => (int) ($this->weight ?? 250),
+            'weight' => ($this->weight !== null && (int) $this->weight > 0) ? (int) $this->weight : null,
             'stock' => (int) ($this->stock ?? 0),
             'is_active' => (bool) $this->is_active,
             'image' => $primaryImageUrl,

@@ -23,7 +23,7 @@ class AdminProductUpdateRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'material' => ['nullable', 'string', 'max:255'],
             'base_price' => ['sometimes', 'required', 'numeric', 'min:0'],
-            'weight' => ['nullable', 'integer', 'min:0'],
+            'weight' => ['nullable', 'integer', 'min:1'],
             'stock' => ['nullable', 'integer', 'min:0'],
             'is_active' => ['boolean'],
             'variants' => ['nullable', 'array'],

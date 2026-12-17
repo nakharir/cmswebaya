@@ -250,6 +250,7 @@ class OrderController extends Controller
 
             $orderSubtotal = 0;
             $totalOrderWeight = 0;
+            $shippingRateTotalWeight = 0;
             $preparedItems = [];
 
             foreach ($itemsInput as $item) {
@@ -312,12 +313,16 @@ class OrderController extends Controller
                         ? (float) $variant->price
                         : (float) $product->base_price;
 
-                    // Determine Item Weight
-                    $unitWeight = $variant->effective_weight;
+                    // Determine Item Weight (actual product/variant weight for order record, fallback for courier rate calculation)
+                    $rateUnitWeight = $variant->effective_weight;
+                    $unitWeight = ($variant->weight !== null && $variant->weight > 0)
+                        ? (int) $variant->weight
+                        : (($product->weight !== null && $product->weight > 0) ? (int) $product->weight : 0);
 
                     $itemSubtotal = round($unitPrice * $requestedQty, 2);
                     $orderSubtotal += $itemSubtotal;
                     $totalOrderWeight += ($unitWeight * $requestedQty);
+                    $shippingRateTotalWeight += ($rateUnitWeight * $requestedQty);
 
                     // Decrement Stock
                     $variant->stock -= $requestedQty;
@@ -353,11 +358,15 @@ class OrderController extends Controller
                     $unitPrice = (float) $product->base_price;
                     $unitWeight = ($product->weight !== null && $product->weight > 0)
                         ? (int) $product->weight
+                        : 0;
+                    $rateUnitWeight = $unitWeight > 0
+                        ? $unitWeight
                         : ShippingRateService::DEFAULT_ITEM_WEIGHT_GRAMS;
 
                     $itemSubtotal = round($unitPrice * $requestedQty, 2);
                     $orderSubtotal += $itemSubtotal;
                     $totalOrderWeight += ($unitWeight * $requestedQty);
+                    $shippingRateTotalWeight += ($rateUnitWeight * $requestedQty);
 
                     // Decrement Stock
                     $product->stock -= $requestedQty;
@@ -399,7 +408,7 @@ class OrderController extends Controller
                     (string) $address->province,
                     $courierInput,
                     $serviceInput,
-                    $totalOrderWeight,
+                    $shippingRateTotalWeight,
                     $address->city,
                     $address->postal_code,
                     $address->village,

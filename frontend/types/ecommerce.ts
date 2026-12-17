@@ -22,6 +22,7 @@ export interface EcommerceVariant {
   options: Record<string, any> | string[];
   price: number | null;
   effective_price?: number;
+  weight?: number | null;
   stock: number;
   is_active: boolean;
 }
@@ -45,6 +46,7 @@ export interface EcommerceProduct {
   description: string | null;
   material: string | null;
   base_price: number;
+  weight?: number | null;
   stock?: number;
   is_active: boolean;
   image: string | null;
@@ -86,6 +88,7 @@ export interface ProductCreatePayload {
   description?: string | null;
   material?: string | null;
   base_price: number;
+  weight?: number | null;
   stock?: number;
   is_active?: boolean;
   variants?: EcommerceVariant[];
@@ -98,6 +101,7 @@ export interface ProductUpdatePayload {
   description?: string | null;
   material?: string | null;
   base_price?: number;
+  weight?: number | null;
   stock?: number;
   is_active?: boolean;
   variants?: EcommerceVariant[];
@@ -161,6 +165,7 @@ export interface EcommerceOrderItem {
   sku: string | null;
   image_url?: string | null;
   unit_price: number;
+  weight?: number | null;
   quantity: number;
   subtotal: number;
   created_at?: string;
@@ -193,6 +198,9 @@ export interface EcommerceOrder {
   shipping_city: string;
   shipping_province: string;
   shipping_postal_code: string;
+  total_weight?: number;
+  total_weight_kg?: number;
+  is_weight_complete?: boolean;
   shipping_address_snapshot?: {
     recipient_name: string;
     whatsapp: string;

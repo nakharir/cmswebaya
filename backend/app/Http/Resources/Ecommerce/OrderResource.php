@@ -14,8 +14,27 @@ class OrderResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $totalWeight = (int) ($this->total_weight ?? 0);
-        $totalWeightKg = max(1, (int) ceil($totalWeight / 1000));
+        if ($this->relationLoaded('items') && $this->items->isNotEmpty()) {
+            $totalWeight = 0;
+            $hasMissingWeight = false;
+
+            foreach ($this->items as $item) {
+                $itemWeight = ($item->weight !== null && (int) $item->weight > 0)
+                    ? (int) $item->weight
+                    : null;
+
+                if ($itemWeight === null) {
+                    $hasMissingWeight = true;
+                } else {
+                    $totalWeight += ($itemWeight * max(1, (int) $item->quantity));
+                }
+            }
+        } else {
+            $totalWeight = (int) ($this->total_weight ?? 0);
+            $hasMissingWeight = $totalWeight <= 0;
+        }
+
+        $totalWeightKg = $totalWeight > 0 ? max(1, (int) ceil($totalWeight / 1000)) : 0;
 
         return [
             'id' => $this->id,
@@ -48,6 +67,7 @@ class OrderResource extends JsonResource
             'shipping_destination_id' => $this->shipping_destination_id,
             'total_weight' => $totalWeight,
             'total_weight_kg' => $totalWeightKg,
+            'is_weight_complete' => !$hasMissingWeight,
             'shipping_name' => $this->shipping_name,
             'shipping_whatsapp' => $this->shipping_whatsapp,
             'shipping_address' => $this->shipping_address,

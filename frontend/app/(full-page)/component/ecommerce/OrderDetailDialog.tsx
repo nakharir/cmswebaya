@@ -23,11 +23,13 @@ import {
   ExternalLink,
   ShieldCheck,
   XCircle,
+  Printer,
 } from 'lucide-react';
 import { EcommerceOrder, EcommerceOrderItem, OrderStatus, PaymentStatus } from '@/types/ecommerce';
 import { ecommerceService } from '@/app/api/ecommerce/ecommerceService';
 import { formatRupiah, extractErrorMessage, getImageUrl } from '@/app/api/ecommerce/client';
 import { OrderStatusTimeline } from './OrderStatusTimeline';
+import { ShippingLabelDialog } from './ShippingLabelDialog';
 
 interface OrderDetailDialogProps {
   visible: boolean;
@@ -186,6 +188,7 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
   const [cancelNotes, setCancelNotes] = useState<string>('');
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
+  const [showShippingLabel, setShowShippingLabel] = useState<boolean>(false);
 
   useEffect(() => {
     if (order) {
@@ -202,6 +205,7 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
       setCancelReason('');
       setCancelNotes('');
       setCancelError(null);
+      setShowShippingLabel(false);
     }
   }, [order]);
 
@@ -363,8 +367,30 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
         </div>
       </div>
 
-      {/* Status badges — compact */}
+      {/* Status badges + Print Label button — compact */}
       <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+        <button
+          type="button"
+          onClick={() => setShowShippingLabel(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            padding: '4px 10px',
+            borderRadius: 8,
+            background: '#111827',
+            border: '1px solid #111827',
+            color: '#ffffff',
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+            lineHeight: 1.4,
+          }}
+          title="Cetak Label Pengiriman Internal (100 × 150 mm)"
+        >
+          <Printer style={{ width: 13, height: 13 }} />
+          <span>Cetak Label</span>
+        </button>
         <Tag
           value={getOrderStatusLabel(order.status)}
           severity={getOrderStatusSeverity(order.status)}
@@ -1235,6 +1261,12 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
         </div>
       </div>
     </Dialog>
+
+    <ShippingLabelDialog
+      visible={showShippingLabel}
+      order={order}
+      onHide={() => setShowShippingLabel(false)}
+    />
   </>
   );
 };
