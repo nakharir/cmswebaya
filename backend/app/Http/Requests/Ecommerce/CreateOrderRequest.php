@@ -26,6 +26,7 @@ class CreateOrderRequest extends FormRequest
             'shipping_method' => ['nullable', 'string', 'max:100'],
             'shipping_courier' => ['nullable', 'string', 'max:50'],
             'shipping_service' => ['nullable', 'string', 'max:50'],
+            'expected_shipping_cost' => ['nullable', 'numeric', 'min:0'],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],

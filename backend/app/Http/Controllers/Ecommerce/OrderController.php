@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecommerce;
 
+use App\Exceptions\RajaOngkirException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Ecommerce\CreateOrderRequest;
 use App\Http\Resources\Ecommerce\OrderResource;
@@ -20,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -391,22 +393,46 @@ class OrderController extends Controller
 
             $serviceInput = $request->input('shipping_service');
 
-            // Strictly calculate shipping cost on backend (never trust frontend shipping_cost or total)
-            $rateCalc = $this->shippingRateService->calculateExactRate(
-                $address->province,
-                $courierInput,
-                $serviceInput,
-                $totalOrderWeight
-            );
+            // Strictly calculate shipping cost on backend via RajaOngkir (never trust frontend shipping_cost or total)
+            try {
+                $rateCalc = $this->shippingRateService->calculateExactRate(
+                    (string) $address->province,
+                    $courierInput,
+                    $serviceInput,
+                    $totalOrderWeight,
+                    $address->city,
+                    $address->postal_code,
+                    $address->village,
+                    $address->district,
+                    $address
+                );
+            } catch (RajaOngkirException $e) {
+                throw new HttpResponseException(response()->json([
+                    'message' => $e->getMessage(),
+                    'error_code' => $e->getErrorCode(),
+                ], $e->getStatusCode()));
+            }
 
             $shippingCost = (float) $rateCalc['cost'];
+
+            if ($request->filled('expected_shipping_cost')) {
+                $expectedCost = (float) $request->input('expected_shipping_cost');
+                if (abs($shippingCost - $expectedCost) > 0.01) {
+                    throw new HttpResponseException(response()->json([
+                        'message' => 'Tarif ongkos kirim telah berubah. Silakan periksa kembali tarif terbaru sebelum membuat pesanan.',
+                        'error_code' => 'SHIPPING_RATE_CHANGED',
+                        'updated_rate' => $rateCalc,
+                    ], 409));
+                }
+            }
+
             $orderTotal = round($orderSubtotal + $shippingCost, 2);
 
             // Generate Sequential Order Number: KREZOEMA-YYYYMMDD-XXXX (atomic, concurrency-safe)
             $orderNumber = OrderNumberGenerator::generate();
 
             // Create Order with Shipping Snapshot
-            $order = Order::create([
+            $orderPayload = [
                 'customer_id' => $user->id,
                 'order_number' => $orderNumber,
                 'status' => 'pending',
@@ -428,7 +454,19 @@ class OrderController extends Controller
                 'subtotal' => $orderSubtotal,
                 'shipping_cost' => $shippingCost,
                 'total' => $orderTotal,
-            ]);
+            ];
+
+            if (Schema::hasColumn('ecommerce_orders', 'shipping_courier_code')) {
+                $orderPayload['shipping_courier_code'] = $rateCalc['courier'];
+            }
+            if (Schema::hasColumn('ecommerce_orders', 'shipping_service_code')) {
+                $orderPayload['shipping_service_code'] = $rateCalc['service_code'];
+            }
+            if (Schema::hasColumn('ecommerce_orders', 'shipping_destination_id')) {
+                $orderPayload['shipping_destination_id'] = $rateCalc['destination_id'] ?? null;
+            }
+
+            $order = Order::create($orderPayload);
 
             // Create Order Items with weight snapshot
             foreach ($preparedItems as $itemRecord) {

@@ -2,14 +2,22 @@
 
 namespace App\Services\Ecommerce;
 
+use App\Exceptions\RajaOngkirException;
+use App\Models\Ecommerce\CustomerAddress;
 use App\Models\Ecommerce\Product;
 use App\Models\Ecommerce\ProductVariant;
-use App\Models\Ecommerce\ShippingRate;
 use Illuminate\Validation\ValidationException;
 
 class ShippingRateService
 {
     const DEFAULT_ITEM_WEIGHT_GRAMS = 250;
+
+    protected RajaOngkirService $rajaOngkirService;
+
+    public function __construct(RajaOngkirService $rajaOngkirService)
+    {
+        $this->rajaOngkirService = $rajaOngkirService;
+    }
 
     /**
      * Calculate total weight in grams from checkout items.
@@ -71,137 +79,124 @@ class ShippingRateService
     }
 
     /**
-     * Get available shipping rates for destination and calculated weight.
+     * Get available shipping rates from RajaOngkir for destination and calculated weight.
      *
      * @param string $province
      * @param string|null $city
      * @param int $totalWeightGrams
+     * @param string|null $postalCode
+     * @param string|null $village
+     * @param string|null $district
+     * @param CustomerAddress|null $address
+     * @param int|null $resolvedDestinationId
      * @return array
      */
-    public function getAvailableRates(string $province, ?string $city = null, int $totalWeightGrams = 250): array
-    {
-        $weightKg = (int) max(1, ceil($totalWeightGrams / 1000));
+    public function getAvailableRates(
+        string $province,
+        ?string $city = null,
+        int $totalWeightGrams = 250,
+        ?string $postalCode = null,
+        ?string $village = null,
+        ?string $district = null,
+        ?CustomerAddress $address = null,
+        ?int &$resolvedDestinationId = null
+    ): array {
+        $destinationId = $this->rajaOngkirService->resolveDestinationId(
+            $postalCode,
+            $village,
+            $district,
+            $city,
+            $province,
+            $address
+        );
 
-        // 1. Fetch only supported couriers (JNE REG and J&T EZ), excluding SiCepat and duplicate services
-        $rates = ShippingRate::active()
-            ->whereIn('courier', ['jne', 'jnt'])
-            ->where(function ($query) use ($province) {
-                $query->where('province', $province)
-                    ->orWhere('province', '*');
-            })
-            ->get()
-            ->filter(function ($rate) {
-                $c = strtolower($rate->courier);
-                $s = strtolower($rate->service_code);
-                return ($c === 'jne' && $s === 'reg') || ($c === 'jnt' && $s === 'ez');
-            });
+        $resolvedDestinationId = $destinationId;
 
-        // 2. Group by courier + service_code, prioritizing province-specific rates over '*'
-        $grouped = [];
-        foreach ($rates as $rate) {
-            $key = strtolower($rate->courier) . '_' . strtolower($rate->service_code);
-
-            if (!isset($grouped[$key])) {
-                $grouped[$key] = $rate;
-            } else {
-                // If existing is wildcard and current is specific province, replace it
-                if ($grouped[$key]->province === '*' && $rate->province !== '*') {
-                    $grouped[$key] = $rate;
-                }
-            }
-        }
-
-        $options = [];
-        foreach ($grouped as $rate) {
-            $cost = max((float) $rate->min_cost, (float) ($rate->cost_per_kg * $weightKg));
-            $courierKey = strtolower($rate->courier);
-
-            $courierName = $courierKey === 'jne' ? 'JNE Express' : 'J&T Express';
-            $serviceCode = $courierKey === 'jne' ? 'reg' : 'ez';
-            $serviceName = $courierKey === 'jne' ? 'REG (Regular)' : 'EZ (Reguler)';
-            $methodName = "{$courierName} — {$serviceName}";
-
-            $options[] = [
-                'courier' => $courierKey,
-                'courier_name' => $courierName,
-                'service_code' => $serviceCode,
-                'service_name' => $serviceName,
-                'shipping_method' => $methodName,
-                'cost' => $cost,
-                'etd' => $rate->etd,
-                'total_weight' => $totalWeightGrams,
-                'weight_kg' => $weightKg,
-            ];
-        }
-
-        // Sort: 1. JNE Express — REG (Regular), 2. J&T Express — EZ (Reguler)
-        usort($options, function ($a, $b) {
-            $sortOrder = ['jne' => 1, 'jnt' => 2];
-            return ($sortOrder[$a['courier']] ?? 99) <=> ($sortOrder[$b['courier']] ?? 99);
-        });
-
-        return array_values($options);
+        return $this->rajaOngkirService->calculateDomesticCost(
+            $destinationId,
+            $totalWeightGrams,
+            ['jne', 'jnt']
+        );
     }
 
     /**
-     * Calculate and validate exact shipping cost for checkout.
+     * Calculate and validate exact shipping cost for checkout via RajaOngkir.
      *
      * @param string $province
      * @param string $courier
      * @param string|null $serviceCode
      * @param int $totalWeightGrams
+     * @param string|null $city
+     * @param string|null $postalCode
+     * @param string|null $village
+     * @param string|null $district
+     * @param CustomerAddress|null $address
      * @return array
      * @throws ValidationException
      */
-    public function calculateExactRate(string $province, string $courier, ?string $serviceCode, int $totalWeightGrams): array
-    {
+    public function calculateExactRate(
+        string $province,
+        string $courier,
+        ?string $serviceCode,
+        int $totalWeightGrams,
+        ?string $city = null,
+        ?string $postalCode = null,
+        ?string $village = null,
+        ?string $district = null,
+        ?CustomerAddress $address = null
+    ): array {
         $courier = strtolower(trim($courier));
-        $weightKg = (int) max(1, ceil($totalWeightGrams / 1000));
-
-        $query = ShippingRate::active()->where('courier', $courier);
-
-        if ($serviceCode) {
-            $query->where('service_code', strtolower(trim($serviceCode)));
+        if ($courier === 'j&t' || str_contains($courier, 'j&t') || str_contains($courier, 'jnt')) {
+            $courier = 'jnt';
+        } elseif (str_contains($courier, 'jne')) {
+            $courier = 'jne';
         }
 
-        $rates = $query->where(function ($q) use ($province) {
-            $q->where('province', $province)
-              ->orWhere('province', '*');
-        })->get();
-
-        if ($rates->isEmpty()) {
+        if (!in_array($courier, ['jne', 'jnt'], true)) {
             throw ValidationException::withMessages([
-                'shipping_courier' => ["Layanan pengiriman untuk kurir '{$courier}' ke tujuan '{$province}' tidak tersedia."],
+                'shipping_courier' => ["Kurir '{$courier}' tidak didukung. Hanya JNE REG dan J&T EZ yang tersedia."],
             ]);
         }
 
-        // Prioritize specific province over wildcard
-        $selectedRate = $rates->firstWhere('province', $province) ?? $rates->firstWhere('province', '*');
+        $expectedService = $courier === 'jne' ? 'REG' : 'EZ';
+        if ($serviceCode !== null && trim($serviceCode) !== '') {
+            $normalizedService = strtoupper(trim($serviceCode));
+            if ($normalizedService !== $expectedService) {
+                throw ValidationException::withMessages([
+                    'shipping_service' => ["Layanan '{$serviceCode}' tidak didukung untuk kurir {$courier}. Gunakan layanan {$expectedService}."],
+                ]);
+            }
+        }
+
+        $destinationId = $this->rajaOngkirService->resolveDestinationId(
+            $postalCode,
+            $village,
+            $district,
+            $city,
+            $province,
+            $address
+        );
+
+        $rates = $this->rajaOngkirService->calculateDomesticCost(
+            $destinationId,
+            $totalWeightGrams,
+            [$courier]
+        );
+
+        $selectedRate = collect($rates)->first(function ($rate) use ($courier, $expectedService) {
+            return strtolower($rate['courier'] ?? '') === $courier
+                && strtoupper($rate['service_code'] ?? '') === $expectedService;
+        });
 
         if (!$selectedRate) {
+            $courierLabel = $courier === 'jne' ? 'JNE' : 'J&T Express';
             throw ValidationException::withMessages([
-                'shipping_courier' => ["Tarif pengiriman tidak ditemukan."],
+                'shipping_courier' => ["Layanan {$courierLabel} {$expectedService} tidak tersedia untuk tujuan pengiriman ini."],
             ]);
         }
 
-        $cost = max((float) $selectedRate->min_cost, (float) ($selectedRate->cost_per_kg * $weightKg));
-        $courierKey = strtolower($selectedRate->courier);
+        $selectedRate['destination_id'] = $destinationId;
 
-        $courierName = $courierKey === 'jne' ? 'JNE Express' : ($courierKey === 'jnt' ? 'J&T Express' : $selectedRate->courier_name);
-        $serviceCode = $courierKey === 'jne' ? 'reg' : ($courierKey === 'jnt' ? 'ez' : $selectedRate->service_code);
-        $serviceName = $courierKey === 'jne' ? 'REG (Regular)' : ($courierKey === 'jnt' ? 'EZ (Reguler)' : $selectedRate->service_name);
-        $methodName = "{$courierName} — {$serviceName}";
-
-        return [
-            'courier' => $courierKey,
-            'courier_name' => $courierName,
-            'service_code' => $serviceCode,
-            'service_name' => $serviceName,
-            'shipping_method' => $methodName,
-            'cost' => $cost,
-            'etd' => $selectedRate->etd,
-            'total_weight' => $totalWeightGrams,
-            'weight_kg' => $weightKg,
-        ];
+        return $selectedRate;
     }
 }

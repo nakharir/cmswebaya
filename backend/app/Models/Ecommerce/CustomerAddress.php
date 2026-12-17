@@ -24,10 +24,12 @@ class CustomerAddress extends Model
         'city',
         'province',
         'postal_code',
+        'rajaongkir_destination_id',
         'is_default',
     ];
 
     protected $casts = [
+        'rajaongkir_destination_id' => 'integer',
         'is_default' => 'boolean',
     ];
 

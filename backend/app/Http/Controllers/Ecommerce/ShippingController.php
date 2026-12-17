@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecommerce;
 
+use App\Exceptions\RajaOngkirException;
 use App\Http\Controllers\Controller;
 use App\Models\Ecommerce\CustomerAddress;
 use App\Models\Ecommerce\ShippingRate;
@@ -28,16 +29,23 @@ class ShippingController extends Controller
             'address_id' => ['nullable', 'integer'],
             'province' => ['nullable', 'string', 'max:100'],
             'city' => ['nullable', 'string', 'max:100'],
+            'district' => ['nullable', 'string', 'max:100'],
+            'village' => ['nullable', 'string', 'max:100'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer'],
             'items.*.variant_id' => ['nullable', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
 
+        $address = null;
         $province = null;
         $city = null;
+        $district = null;
+        $village = null;
+        $postalCode = null;
 
-        // Determine destination province from address_id or directly from request
+        // Determine destination from address_id or directly from request
         if ($request->filled('address_id')) {
             $address = CustomerAddress::find($request->address_id);
             if (!$address) {
@@ -48,21 +56,56 @@ class ShippingController extends Controller
             }
             $province = $address->province;
             $city = $address->city;
-        } elseif ($request->filled('province')) {
+            $district = $address->district;
+            $village = $address->village;
+            $postalCode = $address->postal_code;
+        } elseif ($request->filled('province') || $request->filled('postal_code')) {
             $province = $request->province;
             $city = $request->city;
+            $district = $request->district;
+            $village = $request->village;
+            $postalCode = $request->postal_code;
         } else {
             return response()->json(['message' => 'Pilih alamat pengiriman atau provinsi tujuan terlebih dahulu.'], 422);
         }
 
         $items = $request->input('items', []);
         $weightData = $this->shippingService->calculateItemsWeight($items);
-        $options = $this->shippingService->getAvailableRates($province, $city, $weightData['total_weight']);
+
+        if ($weightData['total_weight'] <= 0) {
+            return response()->json([
+                'message' => 'Berat total pengiriman harus lebih dari 0 gram.',
+                'error_code' => 'INVALID_WEIGHT',
+            ], 422);
+        }
+
+        try {
+            $destinationId = null;
+            $options = $this->shippingService->getAvailableRates(
+                (string) $province,
+                $city,
+                $weightData['total_weight'],
+                $postalCode,
+                $village,
+                $district,
+                $address,
+                $destinationId
+            );
+        } catch (RajaOngkirException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+                'error_code' => $e->getErrorCode(),
+            ], $e->getStatusCode());
+        }
 
         return response()->json([
             'destination' => [
+                'destination_id' => $destinationId,
                 'province' => $province,
                 'city' => $city,
+                'district' => $district,
+                'village' => $village,
+                'postal_code' => $postalCode,
             ],
             'total_weight' => $weightData['total_weight'],
             'weight_kg' => $weightData['weight_kg'],
