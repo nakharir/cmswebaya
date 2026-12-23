@@ -33,6 +33,7 @@ class AdminProductController extends Controller
 
         $variantsData = $validated['variants'] ?? null;
         unset($validated['variants']);
+        $validated['stock'] = isset($validated['stock']) ? (int) $validated['stock'] : 0;
 
         $product = Product::create($validated);
 
@@ -91,6 +92,9 @@ class AdminProductController extends Controller
         $validated = $request->validated();
         $variantsData = $validated['variants'] ?? null;
         unset($validated['variants']);
+        if (array_key_exists('stock', $validated)) {
+            $validated['stock'] = $validated['stock'] !== null ? (int) $validated['stock'] : 0;
+        }
 
         $product->update($validated);
 

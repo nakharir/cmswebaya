@@ -27,7 +27,7 @@ class CreateOrderRequest extends FormRequest
             'shipping_courier' => ['nullable', 'string', 'max:50'],
             'shipping_service' => ['nullable', 'string', 'max:50'],
             'expected_shipping_cost' => ['nullable', 'numeric', 'min:0'],
-            'payment_method' => ['nullable', 'string', 'max:50'],
+            'payment_method' => ['nullable', 'string', 'max:50', 'in:BRI,SEABANK,BCA,bri,seabank,bca,manual_transfer'],
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer'],

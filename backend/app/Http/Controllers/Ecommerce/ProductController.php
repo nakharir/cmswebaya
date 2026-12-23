@@ -18,7 +18,7 @@ class ProductController extends Controller
     {
         $query = Product::query()
             ->active()
-            ->with(['category', 'primaryImage', 'images']);
+            ->with(['category', 'primaryImage', 'images', 'activeVariants']);
 
         // Category filter (by slug or id, support 'category' and 'kategori')
         $categoryParam = $request->input('category') ?? $request->input('kategori');

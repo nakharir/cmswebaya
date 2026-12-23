@@ -6,7 +6,6 @@ import { Button } from 'primereact/button';
 import { Dropdown } from 'primereact/dropdown';
 import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
-import { Tag } from 'primereact/tag';
 import {
   Package,
   User,
@@ -133,6 +132,32 @@ export const getOrderStatusLabel = (status: string): string => {
       return status;
   }
 };
+
+type StatusSeverity = 'warning' | 'info' | 'success' | 'danger';
+
+const STATUS_BADGE_COLORS: Record<StatusSeverity, { background: string; color: string; border: string }> = {
+  warning: { background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' },
+  info: { background: '#e0f2fe', color: '#075985', border: '1px solid #bae6fd' },
+  success: { background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0' },
+  danger: { background: '#fee2e2', color: '#991b1b', border: '1px solid #fecaca' },
+};
+
+const getStatusBadgeStyle = (severity: StatusSeverity): React.CSSProperties => ({
+  ...STATUS_BADGE_COLORS[severity],
+  display: 'inline-flex',
+  alignItems: 'center',
+  padding: '2px 8px',
+  borderRadius: 6,
+  fontSize: '0.6875rem',
+  fontWeight: 600,
+  lineHeight: 1.4,
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
+  cursor: 'default',
+  userSelect: 'none',
+  boxShadow: 'none',
+  textDecoration: 'none',
+});
 
 const formatOrderDate = (dateString?: string) => {
   if (!dateString) return '-';
@@ -339,44 +364,94 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
   };
 
   // ── Custom Header ──────────────────────────────────────────────────────────
-  // Compact header: icon (36×36) | order-number+date | badges | close (auto)
+  // Compact header: icon (36×36) | order-number+date | status badges + Print Label | close (auto)
   const headerElement = (
     <div
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 w-full"
-      style={{ paddingRight: '2.5rem' /* clear the PrimeReact × button */ }}
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: '8px 12px',
+        width: '100%',
+        paddingRight: '0.75rem',
+      }}
     >
       {/* Icon */}
       <div
-        className="rounded-lg bg-pink-50 border border-pink-200 flex items-center justify-center text-pink-600 shrink-0"
-        style={{ width: 36, height: 36 }}
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 8,
+          background: '#fdf2f8',
+          border: '1px solid #fbcfe8',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#db2777',
+          flexShrink: 0,
+        }}
       >
         <Package style={{ width: 18, height: 18 }} />
       </div>
 
       {/* Order number + date */}
-      <div className="min-w-0 flex-1">
+      <div style={{ minWidth: 0, flex: '1 1 180px' }}>
         <p
-          className="font-mono font-bold text-gray-900 leading-tight truncate"
-          style={{ fontSize: '0.9375rem', margin: 0 }}
+          style={{
+            fontFamily: 'monospace',
+            fontWeight: 700,
+            color: '#111827',
+            lineHeight: 1.25,
+            fontSize: '0.9375rem',
+            margin: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
         >
           {order.order_number}
         </p>
-        <div className="flex items-center gap-1 text-gray-400" style={{ fontSize: '0.6875rem', marginTop: 1 }}>
-          <Calendar style={{ width: 11, height: 11 }} />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            color: '#9ca3af',
+            fontSize: '0.6875rem',
+            marginTop: 2,
+          }}
+        >
+          <Calendar style={{ width: 11, height: 11, flexShrink: 0 }} />
           <span>{formatOrderDate(order.created_at)}</span>
         </div>
       </div>
 
-      {/* Status badges + Print Label button — compact */}
-      <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+      {/* Status badges (non-interactive) + Print Label button (rightmost before Close) */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flexWrap: 'wrap',
+          flexShrink: 0,
+          marginLeft: 'auto',
+        }}
+      >
+        <span style={getStatusBadgeStyle(getOrderStatusSeverity(order.status))}>
+          {getOrderStatusLabel(order.status)}
+        </span>
+        <span style={getStatusBadgeStyle(getPaymentStatusSeverity(order.payment_status || 'unpaid'))}>
+          {getPaymentStatusLabel(order.payment_status || 'unpaid')}
+        </span>
         <button
           type="button"
+          className="order-print-label-btn"
           onClick={() => setShowShippingLabel(true)}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 5,
-            padding: '4px 10px',
+            gap: 6,
+            padding: '5px 11px',
             borderRadius: 8,
             background: '#111827',
             border: '1px solid #111827',
@@ -385,22 +460,14 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
             fontWeight: 600,
             cursor: 'pointer',
             lineHeight: 1.4,
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
           }}
           title="Cetak Label Pengiriman Internal (100 × 150 mm)"
         >
           <Printer style={{ width: 13, height: 13 }} />
           <span>Cetak Label</span>
         </button>
-        <Tag
-          value={getOrderStatusLabel(order.status)}
-          severity={getOrderStatusSeverity(order.status)}
-          style={{ fontSize: '0.6875rem', padding: '2px 8px', lineHeight: '1.4', fontWeight: 600 }}
-        />
-        <Tag
-          value={getPaymentStatusLabel(order.payment_status || 'unpaid')}
-          severity={getPaymentStatusSeverity(order.payment_status || 'unpaid')}
-          style={{ fontSize: '0.6875rem', padding: '2px 8px', lineHeight: '1.4', fontWeight: 600 }}
-        />
       </div>
     </div>
   );
@@ -438,14 +505,17 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
           padding: 12px 16px;
           overflow: hidden;
           border-bottom: 1px solid #f3f4f6;
+          gap: 8px;
         }
-        /* Reset PrimeReact Tag to fit inline */
-        .order-detail-dialog .p-tag {
-          display: inline-flex;
-          align-items: center;
-          white-space: nowrap;
-          max-width: none;
-          flex-shrink: 0;
+        .order-detail-dialog .p-dialog-title {
+          flex: 1;
+          min-width: 0;
+        }
+        .order-print-label-btn {
+          transition: background-color 0.15s ease;
+        }
+        .order-print-label-btn:hover {
+          background: #1f2937 !important;
         }
         /* Prevent PrimeReact Dropdown / InputText from bursting grid */
         .order-detail-content .p-dropdown,
@@ -618,68 +688,136 @@ export const OrderDetailDialog: React.FC<OrderDetailDialogProps> = ({
             </div>
 
             {/* ── Section: Informasi Pembayaran ────────────────────────────── */}
-            <div className="bg-white border border-gray-200 rounded-xl" style={{ padding: '16px' }}>
+            <div className="bg-white border border-gray-200 rounded-xl" style={{ padding: '16px 18px' }}>
               {/* Header */}
-              <div className="flex items-center justify-between" style={{ paddingBottom: 12, marginBottom: 12, borderBottom: '1px solid #f3f4f6' }}>
-                <div className="flex items-center gap-2" style={{ fontSize: '0.75rem', fontWeight: 700, color: '#374151', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  <CreditCard style={{ width: 14, height: 14, color: '#db2777' }} />
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                  paddingBottom: 14,
+                  marginBottom: 16,
+                  borderBottom: '1px solid #f3f4f6',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    color: '#374151',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    minWidth: 0,
+                  }}
+                >
+                  <CreditCard style={{ width: 14, height: 14, color: '#db2777', flexShrink: 0 }} />
                   <span>Informasi Pembayaran</span>
                 </div>
-                <Tag
-                  value={getPaymentStatusLabel(order.payment_status || 'unpaid')}
-                  severity={getPaymentStatusSeverity(order.payment_status || 'unpaid')}
-                  style={{ fontSize: '0.6875rem', padding: '2px 9px', lineHeight: '1.5', fontWeight: 600 }}
-                />
+                <span style={getStatusBadgeStyle(getPaymentStatusSeverity(order.payment_status || 'unpaid'))}>
+                  {getPaymentStatusLabel(order.payment_status || 'unpaid')}
+                </span>
               </div>
 
               {/* Payment method */}
               <div
-                className="flex items-center justify-between"
                 style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
                   fontSize: '0.8125rem',
                   background: '#f9fafb',
                   border: '1px solid #e5e7eb',
                   borderRadius: 8,
                   padding: '10px 12px',
-                  marginBottom: 14,
+                  marginBottom: 16,
                 }}
               >
-                <span style={{ color: '#6b7280' }}>Metode Pembayaran</span>
-                <span style={{ fontWeight: 700, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                  {order.payment_method?.replace('_', ' ') || 'Transfer Bank (Manual)'}
-                </span>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span style={{ color: '#6b7280' }}>Metode Pembayaran</span>
+                  <span style={{ fontWeight: 700, color: '#111827', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {(() => {
+                      const code = order.payment_method?.toUpperCase();
+                      if (code === 'BRI') return 'Transfer Bank BRI (BRI)';
+                      if (code === 'SEABANK') return 'Transfer SeaBank (SEABANK)';
+                      if (code === 'BCA') return 'Transfer Bank BCA (BCA)';
+                      return order.payment_method?.replace('_', ' ') || 'Transfer Bank (Manual)';
+                    })()}
+                  </span>
+                </div>
+                {order.payment_details && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                      paddingTop: 8,
+                      borderTop: '1px solid #e5e7eb',
+                      fontSize: '0.75rem',
+                      color: '#4b5563',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                      <span>Rekening Tujuan</span>
+                      <span style={{ fontWeight: 600, color: '#111827', fontFamily: 'monospace' }}>
+                        {order.payment_details.bank_name} · {order.payment_details.account_number}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                      <span>Atas Nama</span>
+                      <span style={{ fontWeight: 600, color: '#111827' }}>
+                        {order.payment_details.account_holder}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Pricing breakdown — increased gap & font size */}
-              <div style={{ fontSize: '0.8125rem', color: '#4b5563', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div className="flex justify-between items-center">
+              {/* Pricing breakdown — balanced spacing */}
+              <div style={{ fontSize: '0.8125rem', color: '#4b5563', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <span>Subtotal Produk</span>
-                  <span style={{ fontFamily: 'monospace', fontWeight: 500, color: '#111827', fontSize: '0.875rem' }}>
+                  <span style={{ fontFamily: 'monospace', fontWeight: 500, color: '#111827', fontSize: '0.875rem', whiteSpace: 'nowrap' }}>
                     {formatRupiah(order.subtotal)}
                   </span>
                 </div>
-                <div className="flex justify-between items-center">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <span>Ongkos Kirim ({order.shipping_courier || order.shipping_method || 'Kurir'})</span>
-                  <span style={{ fontFamily: 'monospace', fontWeight: 500, color: '#111827', fontSize: '0.875rem' }}>
+                  <span style={{ fontFamily: 'monospace', fontWeight: 500, color: '#111827', fontSize: '0.875rem', whiteSpace: 'nowrap' }}>
                     {order.shipping_cost > 0 ? formatRupiah(order.shipping_cost) : 'Rp 0'}
                   </span>
                 </div>
-                <div className="flex justify-between items-center" style={{ color: '#9ca3af' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, color: '#9ca3af' }}>
                   <span>Diskon</span>
-                  <span style={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>Rp 0</span>
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.875rem', whiteSpace: 'nowrap' }}>Rp 0</span>
                 </div>
 
                 {/* Total — prominent separator + larger font */}
                 <div
-                  className="flex items-center justify-between"
                   style={{
-                    paddingTop: 12,
-                    marginTop: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    paddingTop: 14,
+                    marginTop: 4,
                     borderTop: '2px solid #f3f4f6',
                   }}
                 >
                   <span style={{ fontWeight: 700, fontSize: '0.875rem', color: '#111827' }}>Total Pembayaran</span>
-                  <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: '1.125rem', color: '#db2777' }}>
+                  <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: '1.125rem', color: '#db2777', whiteSpace: 'nowrap' }}>
                     {formatRupiah(order.total)}
                   </span>
                 </div>

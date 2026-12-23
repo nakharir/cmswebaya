@@ -36,6 +36,20 @@ class OrderResource extends JsonResource
 
         $totalWeightKg = $totalWeight > 0 ? max(1, (int) ceil($totalWeight / 1000)) : 0;
 
+        $paymentMethod = $this->payment_method ?? 'manual_transfer';
+        $paymentMethodKey = strtoupper((string) $paymentMethod);
+        $configuredMethod = config("ecommerce.payment_methods.{$paymentMethodKey}");
+
+        $bankName = is_array($configuredMethod)
+            ? ($configuredMethod['bank_name'] ?? $paymentMethodKey)
+            : config('ecommerce.manual_transfer.bank_name', 'BCA');
+        $accountNumber = is_array($configuredMethod)
+            ? ($configuredMethod['account_number'] ?? '')
+            : config('ecommerce.manual_transfer.account_number', 'Belum dikonfigurasi');
+        $accountHolder = is_array($configuredMethod)
+            ? ($configuredMethod['account_holder'] ?? 'EMY EKO DAMAYANTI')
+            : config('ecommerce.manual_transfer.account_holder', 'EMY EKO DAMAYANTI');
+
         return [
             'id' => $this->id,
             'customer_id' => $this->customer_id,
@@ -48,11 +62,11 @@ class OrderResource extends JsonResource
             'order_number' => $this->order_number,
             'status' => $this->status,
             'payment_status' => $this->payment_status ?? 'unpaid',
-            'payment_method' => $this->payment_method ?? 'manual_transfer',
+            'payment_method' => $paymentMethod,
             'payment_details' => [
-                'bank_name' => config('ecommerce.manual_transfer.bank_name', 'BCA'),
-                'account_number' => config('ecommerce.manual_transfer.account_number', '8290123456'),
-                'account_holder' => config('ecommerce.manual_transfer.account_holder', 'KREZOEMA CRAFT'),
+                'bank_name' => $bankName,
+                'account_number' => $accountNumber,
+                'account_holder' => $accountHolder,
                 'expires_at' => $this->created_at ? $this->created_at->copy()->addHours((int) config('ecommerce.manual_transfer.payment_deadline_hours', 24))->toIso8601String() : null,
             ],
             'transfer_proof_url' => $this->transfer_proof

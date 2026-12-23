@@ -20,6 +20,11 @@ class CategoryController extends Controller
             ->orderBy('sort_order', 'asc')
             ->orderBy('name', 'asc')
             ->withCount('activeProducts')
+            ->with(['activeProducts' => function ($query) {
+                $query->select('id', 'category_id')
+                    ->orderBy('id', 'desc')
+                    ->with(['primaryImage', 'images']);
+            }])
             ->get();
 
         return CategoryResource::collection($categories);

@@ -13,6 +13,7 @@ import {
   OrderListParams,
   AdminNotification,
   AdminNotificationListResponse,
+  DashboardStatsResponse,
 } from '@/types/ecommerce';
 
 export const ecommerceService = {
@@ -347,6 +348,15 @@ export const ecommerceService = {
    */
   async markAllNotificationsAsRead(): Promise<{ message: string; unread_count: number }> {
     const response = await apiClient.post('/ecommerce/admin/notifications/mark-all-read');
+    return response.data;
+  },
+
+  /**
+   * Get dashboard statistics (products, critical stock, orders needing confirmation)
+   * GET /api/ecommerce/admin/dashboard-stats
+   */
+  async getDashboardStats(): Promise<DashboardStatsResponse> {
+    const response = await apiClient.get('/ecommerce/admin/dashboard-stats');
     return response.data;
   },
 };

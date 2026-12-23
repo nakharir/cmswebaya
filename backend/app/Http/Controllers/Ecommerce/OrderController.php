@@ -440,13 +440,20 @@ class OrderController extends Controller
             // Generate Sequential Order Number: KREZOEMA-YYYYMMDD-XXXX (atomic, concurrency-safe)
             $orderNumber = OrderNumberGenerator::generate();
 
+            $rawPaymentMethod = $request->input('payment_method');
+            $normalizedPaymentMethod = $rawPaymentMethod
+                ? (in_array(strtoupper((string) $rawPaymentMethod), ['BRI', 'SEABANK', 'BCA'], true)
+                    ? strtoupper((string) $rawPaymentMethod)
+                    : $rawPaymentMethod)
+                : 'manual_transfer';
+
             // Create Order with Shipping Snapshot
             $orderPayload = [
                 'customer_id' => $user->id,
                 'order_number' => $orderNumber,
                 'status' => 'pending',
                 'payment_status' => Order::PAYMENT_STATUS_UNPAID,
-                'payment_method' => $request->input('payment_method') ?: 'manual_transfer',
+                'payment_method' => $normalizedPaymentMethod,
                 'shipping_method' => $rateCalc['shipping_method'],
                 'shipping_courier' => $rateCalc['courier_name'],
                 'shipping_service' => $rateCalc['service_name'],

@@ -292,3 +292,57 @@ export interface AdminNotificationListResponse {
   unread_count: number;
 }
 
+export interface DashboardCriticalStockProduct {
+  id: number;
+  sku: string;
+  name: string;
+  slug: string;
+  category: string;
+  material: string | null;
+  stock: number;
+  min_stock: number;
+  status: 'Habis' | 'Kritis';
+  is_active: boolean;
+}
+
+export interface DashboardLatestProduct {
+  id: number;
+  name: string;
+  slug: string;
+  base_price: number;
+  stock: number;
+  is_active: boolean;
+  image: string | null;
+  category: { id: number; name: string } | null;
+}
+
+export interface DashboardRecentOrder {
+  id: number;
+  order_number: string;
+  customer_name: string;
+  total: number;
+  status: OrderStatus;
+  payment_status: PaymentStatus;
+  created_at: string;
+}
+
+export interface DashboardStatsResponse {
+  total_orders: number;
+  active_orders: number;
+  total_revenue: number;
+  status_counts: Record<string, number>;
+  monthly_revenue: { month: string; revenue: number }[];
+  recent_orders: DashboardRecentOrder[];
+  orders_needing_confirmation_count: number;
+  waiting_verification_count: number;
+  orders_needing_confirmation: EcommerceOrder[];
+  total_products: number;
+  active_products: number;
+  total_categories: number;
+  critical_stock_count: number;
+  out_of_stock_count: number;
+  low_stock_total_count: number;
+  critical_stock_products: DashboardCriticalStockProduct[];
+  latest_products: DashboardLatestProduct[];
+}
+

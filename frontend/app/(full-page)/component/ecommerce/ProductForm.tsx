@@ -119,8 +119,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       errors.weight = 'Berat produk wajib diisi dengan angka positif (minimal 1 gram).';
     }
 
-    if ((!variants || variants.length === 0) && (stock === null || stock === undefined || stock < 0)) {
-      errors.stock = 'Stok produk wajib diisi dengan angka minimal 0.';
+    if (
+      (!variants || variants.length === 0) &&
+      (stock === null || stock === undefined || Number.isNaN(stock) || stock < 0 || !Number.isInteger(stock))
+    ) {
+      errors.stock = 'Stok produk wajib diisi dengan bilangan bulat minimal 0.';
     }
 
     setFieldErrors(errors);
@@ -154,7 +157,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           material: material.trim() || null,
           base_price: Number(basePrice),
           weight: Number(weight),
-          stock: hasVariants ? 0 : Number(stock || 0),
+          stock: hasVariants ? 0 : Number(stock ?? 0),
           description: description.trim() || null,
           is_active: isActive,
           variants: variants,
@@ -194,7 +197,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           material: material.trim() || null,
           base_price: Number(basePrice),
           weight: Number(weight),
-          stock: hasVariants ? 0 : Number(stock || 0),
+          stock: hasVariants ? 0 : Number(stock ?? 0),
           description: description.trim() || null,
           is_active: isActive,
           variants: variants,
@@ -416,8 +419,14 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                       <InputNumber
                         id="product-stock"
                         value={stock}
-                        onValueChange={(e) => setStock(e.value ?? 0)}
+                        onValueChange={(e) => setStock(Math.max(0, Math.floor(e.value ?? 0)))}
+                        onChange={(e) => {
+                          if (e.value !== null && e.value !== undefined) {
+                            setStock(Math.max(0, Math.floor(e.value)));
+                          }
+                        }}
                         min={0}
+                        useGrouping={false}
                         placeholder="0"
                         className={fieldErrors.stock ? 'p-invalid' : ''}
                       />
@@ -535,46 +544,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 </div>
                 Pastikan nama produk memuat karakteristik unik handmade (contoh: jenis manik, teknik rajut macrame, atau resin floral).
               </div>
-            </div>
-
-            {/* Quick Actions Card */}
-            <div className="card p-4 border-round-xl">
-              <h4 className="text-base font-bold m-0 mb-3" style={{ color: '#272329' }}>
-                Aksi Form
-              </h4>
-
-              <Button
-                type="submit"
-                label={
-                  isSubmitting
-                    ? 'Menyimpan...'
-                    : mode === 'create'
-                    ? 'Terbitkan Produk'
-                    : 'Simpan Perubahan'
-                }
-                icon={
-                  isSubmitting ? (
-                    <ProgressSpinner
-                      style={{ width: '14px', height: '14px' }}
-                      strokeWidth="4"
-                      className="mr-2"
-                    />
-                  ) : (
-                    <Save size={16} className="mr-2" />
-                  )
-                }
-                className="w-full mb-2 font-bold p-3 border-none"
-                style={{ backgroundColor: '#D96C91', color: '#FFFFFF' }}
-                disabled={isSubmitting}
-              />
-
-              <Button
-                type="button"
-                label="Batal &amp; Kembali"
-                className="w-full p-button-outlined p-button-secondary font-semibold"
-                onClick={() => router.push(baseRedirectPath)}
-                disabled={isSubmitting}
-              />
             </div>
           </div>
         </div>

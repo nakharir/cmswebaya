@@ -25,6 +25,16 @@ class CategoryResource extends JsonResource
                 isset($this->products_count) || isset($this->active_products_count),
                 $this->products_count ?? $this->active_products_count
             ),
+            'preview_image' => $this->whenLoaded('activeProducts', function () {
+                foreach ($this->activeProducts as $product) {
+                    $imageUrl = $product->primaryImage?->image_url
+                        ?? $product->images?->first()?->image_url;
+                    if (!empty($imageUrl)) {
+                        return $imageUrl;
+                    }
+                }
+                return null;
+            }),
         ];
     }
 }

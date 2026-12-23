@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ecommerce;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Ecommerce\OrderResource;
+use App\Models\Ecommerce\Category;
 use App\Models\Ecommerce\Order;
 use App\Models\Ecommerce\OrderStatusHistory;
 use App\Models\Ecommerce\Product;
@@ -243,7 +244,7 @@ class AdminOrderController extends Controller
     }
 
     /**
-     * Dashboard statistics for admin.
+     * Dashboard statistics for admin & operator.
      */
     public function dashboardStats(): JsonResponse
     {
@@ -253,17 +254,49 @@ class AdminOrderController extends Controller
             ->pluck('count', 'status');
 
         $totalOrders = Order::count();
-        $activeOrders = Order::whereIn('status', ['pending', 'confirmed', 'processing', 'shipped'])->count();
+        $activeOrders = Order::whereIn('status', [
+            Order::STATUS_PENDING,
+            Order::STATUS_CONFIRMED,
+            Order::STATUS_PROCESSING,
+            Order::STATUS_SHIPPED,
+        ])->count();
 
         // Revenue: sum of total for orders with payment_status = 'paid'
-        $totalRevenue = Order::where('payment_status', 'paid')->sum('total');
+        $totalRevenue = Order::where('payment_status', Order::PAYMENT_STATUS_PAID)->sum('total');
 
         // Monthly revenue (last 12 months)
         $monthlyRevenue = Order::selectRaw("DATE_FORMAT(created_at, '%Y-%m') as month, SUM(total) as revenue")
-            ->where('payment_status', 'paid')
+            ->where('payment_status', Order::PAYMENT_STATUS_PAID)
             ->where('created_at', '>=', now()->subMonths(12)->startOfMonth())
             ->groupByRaw("DATE_FORMAT(created_at, '%Y-%m')")
             ->orderBy('month')
+            ->get();
+
+        // Orders requiring payment confirmation:
+        // Include unpaid or waiting_verification, exclude paid/rejected, cancelled, and completed.
+        // Prioritize waiting_verification and orders that already have transfer_proof uploaded.
+        $confirmationBaseQuery = Order::query()
+            ->whereIn('payment_status', [
+                Order::PAYMENT_STATUS_UNPAID,
+                Order::PAYMENT_STATUS_WAITING_VERIFICATION,
+            ])
+            ->whereNotIn('status', [
+                Order::STATUS_CANCELLED,
+                Order::STATUS_COMPLETED,
+            ]);
+
+        $ordersNeedingConfirmationCount = (clone $confirmationBaseQuery)->count();
+        $waitingVerificationCount = (clone $confirmationBaseQuery)
+            ->where('payment_status', Order::PAYMENT_STATUS_WAITING_VERIFICATION)
+            ->count();
+
+        $ordersNeedingConfirmation = (clone $confirmationBaseQuery)
+            ->with(['items.product.primaryImage', 'customer', 'statusHistories', 'cancelledByUser'])
+            ->orderByRaw("CASE WHEN payment_status = ? THEN 0 ELSE 1 END ASC", [Order::PAYMENT_STATUS_WAITING_VERIFICATION])
+            ->orderByRaw("CASE WHEN transfer_proof IS NOT NULL AND transfer_proof != '' THEN 0 ELSE 1 END ASC")
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(10)
             ->get();
 
         // Recent orders (last 10)
@@ -281,6 +314,86 @@ class AdminOrderController extends Controller
                 'created_at' => $o->created_at,
             ]);
 
+        // Product & critical stock aggregation (threshold <= 5).
+        // Matches ProductList stock calculation: sum of active variants stock if product has active variants,
+        // otherwise product's own stock column.
+        $variantAggSubquery = DB::table('ecommerce_product_variants')
+            ->selectRaw('product_id, COUNT(*) as variant_count, COALESCE(SUM(stock), 0) as variant_stock, MIN(sku) as first_sku')
+            ->where('is_active', true)
+            ->groupBy('product_id');
+
+        $effectiveStockExpr = 'CASE WHEN COALESCE(v_agg.variant_count, 0) > 0 THEN COALESCE(v_agg.variant_stock, 0) ELSE COALESCE(ecommerce_products.stock, 0) END';
+
+        $productStatsRow = DB::table('ecommerce_products')
+            ->leftJoinSub($variantAggSubquery, 'v_agg', 'v_agg.product_id', '=', 'ecommerce_products.id')
+            ->selectRaw("
+                COUNT(*) as total_products,
+                SUM(CASE WHEN ecommerce_products.is_active = 1 THEN 1 ELSE 0 END) as active_products,
+                SUM(CASE WHEN ({$effectiveStockExpr}) > 0 AND ({$effectiveStockExpr}) <= 5 THEN 1 ELSE 0 END) as critical_stock_count,
+                SUM(CASE WHEN ({$effectiveStockExpr}) <= 0 THEN 1 ELSE 0 END) as out_of_stock_count
+            ")
+            ->first();
+
+        $criticalStockProducts = DB::table('ecommerce_products')
+            ->leftJoinSub($variantAggSubquery, 'v_agg', 'v_agg.product_id', '=', 'ecommerce_products.id')
+            ->leftJoin('ecommerce_categories', 'ecommerce_categories.id', '=', 'ecommerce_products.category_id')
+            ->selectRaw("
+                ecommerce_products.id,
+                ecommerce_products.name,
+                ecommerce_products.slug,
+                ecommerce_products.material,
+                ecommerce_products.is_active,
+                COALESCE(ecommerce_categories.name, 'Handmade Craft') as category_name,
+                v_agg.first_sku,
+                ({$effectiveStockExpr}) as effective_stock
+            ")
+            ->whereRaw("({$effectiveStockExpr}) <= 5")
+            ->orderByRaw("({$effectiveStockExpr}) ASC, ecommerce_products.id DESC")
+            ->limit(50)
+            ->get()
+            ->map(function ($row) {
+                $stock = max(0, (int) $row->effective_stock);
+                return [
+                    'id' => (int) $row->id,
+                    'sku' => $row->first_sku ?: "KZ-{$row->id}",
+                    'name' => $row->name,
+                    'slug' => $row->slug,
+                    'category' => $row->category_name,
+                    'material' => $row->material,
+                    'stock' => $stock,
+                    'min_stock' => 5,
+                    'status' => $stock === 0 ? 'Habis' : 'Kritis',
+                    'is_active' => (bool) $row->is_active,
+                ];
+            });
+
+        $latestProducts = Product::with(['category', 'primaryImage', 'images', 'activeVariants'])
+            ->orderByDesc('id')
+            ->limit(6)
+            ->get()
+            ->map(function ($prod) {
+                $hasActiveVariants = $prod->activeVariants && $prod->activeVariants->isNotEmpty();
+                $effectiveStock = $hasActiveVariants
+                    ? (int) $prod->activeVariants->sum('stock')
+                    : (int) ($prod->stock ?? 0);
+
+                return [
+                    'id' => $prod->id,
+                    'name' => $prod->name,
+                    'slug' => $prod->slug,
+                    'base_price' => (float) $prod->base_price,
+                    'stock' => $effectiveStock,
+                    'is_active' => (bool) $prod->is_active,
+                    'image' => $prod->primaryImage?->image_url ?? $prod->images?->first()?->image_url,
+                    'category' => $prod->category ? ['id' => $prod->category->id, 'name' => $prod->category->name] : null,
+                ];
+            });
+
+        $totalProducts = (int) ($productStatsRow->total_products ?? 0);
+        $activeProducts = (int) ($productStatsRow->active_products ?? 0);
+        $criticalStockCount = (int) ($productStatsRow->critical_stock_count ?? 0);
+        $outOfStockCount = (int) ($productStatsRow->out_of_stock_count ?? 0);
+
         return response()->json([
             'total_orders' => $totalOrders,
             'active_orders' => $activeOrders,
@@ -288,6 +401,17 @@ class AdminOrderController extends Controller
             'status_counts' => $statusCounts,
             'monthly_revenue' => $monthlyRevenue,
             'recent_orders' => $recentOrders,
+            'orders_needing_confirmation_count' => $ordersNeedingConfirmationCount,
+            'waiting_verification_count' => $waitingVerificationCount,
+            'orders_needing_confirmation' => OrderResource::collection($ordersNeedingConfirmation)->resolve(),
+            'total_products' => $totalProducts,
+            'active_products' => $activeProducts,
+            'total_categories' => Category::count(),
+            'critical_stock_count' => $criticalStockCount,
+            'out_of_stock_count' => $outOfStockCount,
+            'low_stock_total_count' => $criticalStockCount + $outOfStockCount,
+            'critical_stock_products' => $criticalStockProducts,
+            'latest_products' => $latestProducts,
         ]);
     }
 }

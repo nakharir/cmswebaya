@@ -127,15 +127,26 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
   };
 
   const header = (
-    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 p-1">
-      <div className="flex items-center gap-2">
-        <ShoppingBag className="w-5 h-5 text-pink-600" />
-        <span className="font-bold text-lg text-gray-800">Daftar Pesanan</span>
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+        padding: '4px 2px',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <ShoppingBag style={{ width: 20, height: 20, color: '#db2777', flexShrink: 0 }} />
+        <span style={{ fontWeight: 700, fontSize: '1.0625rem', color: '#1f2937' }}>
+          Daftar Pesanan
+        </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
         {/* Status Filter */}
-        <div className="w-44">
+        <div style={{ width: 180 }}>
           <Dropdown
             value={selectedStatus}
             options={STATUS_FILTER_OPTIONS}
@@ -143,13 +154,13 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
               setSelectedStatus(e.value);
               setPage(1);
             }}
-            className="w-full text-xs"
+            style={{ width: '100%', fontSize: '0.8125rem' }}
           />
         </div>
 
         {/* Search Bar */}
-        <div className="p-input-icon-left w-56">
-          <i className="pi pi-search text-gray-400" />
+        <div className="p-input-icon-left" style={{ width: 230 }}>
+          <i className="pi pi-search" style={{ color: '#9ca3af' }} />
           <InputText
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -160,15 +171,16 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
               }
             }}
             placeholder="Cari order / nama / WA..."
-            className="w-full text-xs h-9"
+            style={{ width: '100%', fontSize: '0.8125rem', height: 36 }}
           />
         </div>
 
         {/* Refresh Button */}
         <Button
-          icon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />}
+          icon={<RefreshCw style={{ width: 14, height: 14 }} className={loading ? 'pi-spin' : ''} />}
           onClick={() => fetchOrders()}
-          className="p-button-outlined p-button-secondary text-xs h-9"
+          className="p-button-outlined p-button-secondary"
+          style={{ height: 36, width: 36, padding: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
           tooltip="Segarkan Data"
           tooltipOptions={{ position: 'top' }}
         />
@@ -177,12 +189,101 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
   );
 
   return (
-    <div className="card shadow-sm border border-gray-200 rounded-xl p-4 bg-white">
+    <div
+      className="card"
+      style={{
+        border: '1px solid #e5e7eb',
+        borderRadius: 12,
+        padding: 16,
+        background: '#ffffff',
+        boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+      }}
+    >
+      <style>{`
+        .order-list-table .p-datatable-thead > tr > th {
+          padding: 10px 12px;
+          font-size: 0.75rem;
+          font-weight: 700;
+          color: #4b5563;
+          text-transform: uppercase;
+          letter-spacing: 0.03em;
+          background: #f9fafb;
+          border-bottom: 1px solid #e5e7eb;
+          vertical-align: middle;
+          white-space: nowrap;
+        }
+        .order-list-table .p-datatable-tbody > tr > td {
+          padding: 11px 12px;
+          vertical-align: middle;
+          border-bottom: 1px solid #f3f4f6;
+          font-size: 0.8125rem;
+        }
+        .order-list-table .p-datatable-tbody > tr:hover {
+          background-color: #fdf2f8;
+        }
+        .order-list-table .order-number-link {
+          background: transparent;
+          border: none;
+          padding: 0;
+          margin: 0;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-weight: 700;
+          font-size: 0.8125rem;
+          line-height: 1.4;
+          color: #db2777;
+          text-align: left;
+          cursor: pointer;
+          transition: color 0.15s ease;
+        }
+        .order-list-table .order-number-link:hover {
+          color: #9d174d;
+          text-decoration: underline;
+        }
+        .order-list-table .p-tag {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 3px 9px;
+          border-radius: 6px;
+          font-size: 0.6875rem;
+          font-weight: 600;
+          line-height: 1.35;
+          white-space: nowrap;
+          text-align: center;
+        }
+        .order-list-table .order-detail-btn {
+          height: 30px;
+          padding: 0 10px;
+          font-size: 0.75rem;
+          font-weight: 600;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+          white-space: nowrap;
+        }
+        .order-list-table .p-datatable-wrapper {
+          overflow-x: auto;
+        }
+      `}</style>
       <Toast ref={toast} />
 
       {errorMessage && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+        <div
+          style={{
+            marginBottom: 14,
+            padding: '10px 12px',
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            color: '#b91c1c',
+            fontSize: '0.75rem',
+            borderRadius: 8,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <AlertCircle style={{ width: 16, height: 16, flexShrink: 0, color: '#dc2626' }} />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -203,32 +304,50 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
         }}
         rowsPerPageOptions={[10, 20, 50]}
         responsiveLayout="scroll"
-        className="p-datatable-sm"
+        tableStyle={{ minWidth: '1120px' }}
+        className="p-datatable-sm order-list-table"
         emptyMessage="Belum ada pesanan yang sesuai."
       >
         <Column
           field="order_number"
           header="No. Pesanan"
+          headerStyle={{ width: '185px', textAlign: 'left' }}
+          bodyStyle={{ width: '185px', textAlign: 'left' }}
           body={(row: EcommerceOrder) => (
             <button
               type="button"
               onClick={() => openOrderDetail(row)}
-              className="font-mono font-bold text-pink-600 hover:text-pink-800 hover:underline text-left cursor-pointer"
+              className="order-number-link"
             >
               {row.order_number}
             </button>
           )}
-          style={{ width: '190px' }}
         />
 
         <Column
           header="Pelanggan"
+          headerStyle={{ minWidth: '165px', textAlign: 'left' }}
+          bodyStyle={{ minWidth: '165px', textAlign: 'left' }}
           body={(row: EcommerceOrder) => (
-            <div>
-              <span className="font-semibold text-gray-800 block text-xs">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span
+                style={{
+                  fontWeight: 600,
+                  color: '#111827',
+                  fontSize: '0.8125rem',
+                  lineHeight: 1.35,
+                }}
+              >
                 {row.shipping_name}
               </span>
-              <span className="text-[11px] text-gray-500 font-mono block">
+              <span
+                style={{
+                  fontSize: '0.75rem',
+                  color: '#6b7280',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                  lineHeight: 1.3,
+                }}
+              >
                 {row.shipping_whatsapp}
               </span>
             </div>
@@ -237,82 +356,124 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
 
         <Column
           header="Pengiriman"
+          headerStyle={{ width: '195px', textAlign: 'left' }}
+          bodyStyle={{ width: '195px', textAlign: 'left' }}
           body={(row: EcommerceOrder) => (
-            <div>
-              <span className="text-xs uppercase font-bold text-gray-700 block">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <span
+                style={{
+                  fontSize: '0.75rem',
+                  textTransform: 'uppercase',
+                  fontWeight: 700,
+                  color: '#374151',
+                  lineHeight: 1.3,
+                }}
+              >
                 {row.shipping_courier || row.shipping_method}
                 {row.shipping_service ? ` (${row.shipping_service})` : ''}
               </span>
-              <span className="text-[11px] text-gray-500 block truncate max-w-[150px]">
-                {row.shipping_city}
-              </span>
+              {row.shipping_city && (
+                <span
+                  title={row.shipping_city}
+                  style={{
+                    fontSize: '0.75rem',
+                    color: '#6b7280',
+                    lineHeight: 1.35,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    maxWidth: '175px',
+                  }}
+                >
+                  {row.shipping_city}
+                </span>
+              )}
               {row.shipping_etd && (
-                <span className="text-[10px] text-gray-500 block">
+                <span style={{ fontSize: '0.6875rem', color: '#6b7280', lineHeight: 1.3 }}>
                   Est: {row.shipping_etd}
                 </span>
               )}
               {row.tracking_number && (
-                <span className="text-[10px] font-mono font-semibold text-pink-700 bg-pink-50 px-1.5 py-0.5 rounded border border-pink-200 mt-1 inline-block">
+                <span
+                  style={{
+                    fontSize: '0.6875rem',
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                    fontWeight: 600,
+                    color: '#db2777',
+                    lineHeight: 1.3,
+                  }}
+                >
                   Resi: {row.tracking_number}
                 </span>
               )}
             </div>
           )}
-          style={{ width: '160px' }}
         />
 
         <Column
           header="Item"
+          headerStyle={{ width: '85px', textAlign: 'center' }}
+          bodyStyle={{ width: '85px', textAlign: 'center' }}
           body={(row: EcommerceOrder) => (
-            <span className="text-xs text-gray-700">
+            <span style={{ fontSize: '0.8125rem', color: '#374151', whiteSpace: 'nowrap' }}>
               {row.items?.length || 0} item
             </span>
           )}
-          style={{ width: '80px', textAlign: 'center' }}
         />
 
         <Column
           field="total"
           header="Total"
+          headerStyle={{ width: '130px', textAlign: 'right' }}
+          bodyStyle={{ width: '130px', textAlign: 'right' }}
           body={(row: EcommerceOrder) => (
-            <span className="font-mono font-bold text-xs text-gray-900">
+            <span
+              style={{
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                fontWeight: 700,
+                fontSize: '0.8125rem',
+                color: '#111827',
+                whiteSpace: 'nowrap',
+              }}
+            >
               {formatRupiah(row.total)}
             </span>
           )}
-          style={{ width: '130px' }}
         />
 
         <Column
           field="status"
           header="Status"
+          headerStyle={{ width: '130px', textAlign: 'center' }}
+          bodyStyle={{ width: '130px', textAlign: 'center' }}
           body={(row: EcommerceOrder) => (
             <Tag
               value={getOrderStatusLabel(row.status)}
               severity={getOrderStatusSeverity(row.status)}
-              className="text-[11px] px-2.5 py-0.5"
             />
           )}
-          style={{ width: '140px' }}
         />
 
         <Column
           field="payment_status"
           header="Pembayaran"
+          headerStyle={{ width: '145px', textAlign: 'center' }}
+          bodyStyle={{ width: '145px', textAlign: 'center' }}
           body={(row: EcommerceOrder) => (
             <Tag
               value={getPaymentStatusLabel(row.payment_status || 'unpaid')}
               severity={getPaymentStatusSeverity(row.payment_status || 'unpaid')}
-              className="text-[11px] px-2.5 py-0.5"
             />
           )}
-          style={{ width: '140px' }}
         />
 
         <Column
           field="created_at"
           header="Tanggal"
+          headerStyle={{ width: '115px', textAlign: 'center' }}
+          bodyStyle={{ width: '115px', textAlign: 'center' }}
           body={(row: EcommerceOrder) => (
-            <span className="text-[11px] text-gray-500">
+            <span style={{ fontSize: '0.75rem', color: '#6b7280', whiteSpace: 'nowrap' }}>
               {new Date(row.created_at).toLocaleDateString('id-ID', {
                 day: '2-digit',
                 month: 'short',
@@ -320,20 +481,20 @@ export const OrderList: React.FC<OrderListProps> = ({ basePath = '/admin/pesanan
               })}
             </span>
           )}
-          style={{ width: '110px' }}
         />
 
         <Column
           header="Aksi"
+          headerStyle={{ width: '105px', textAlign: 'center' }}
+          bodyStyle={{ width: '105px', textAlign: 'center' }}
           body={(row: EcommerceOrder) => (
             <Button
-              icon={<Eye className="w-3.5 h-3.5" />}
+              icon={<Eye style={{ width: 14, height: 14 }} />}
               label="Detail"
               onClick={() => openOrderDetail(row)}
-              className="p-button-sm p-button-outlined p-button-secondary text-xs h-8"
+              className="p-button-sm p-button-outlined p-button-secondary order-detail-btn"
             />
           )}
-          style={{ width: '100px', textAlign: 'center' }}
         />
       </DataTable>
 
