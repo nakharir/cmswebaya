@@ -94,11 +94,16 @@ class RajaOngkirService
             return $destId;
         }
 
+        $cleanPostal = $normalizedPostal !== '' ? trim((string) $postalCode) : null;
+        $cleanDistrict = $this->cleanSearchRegion($district, 'district');
+        $cleanCity = $this->cleanSearchRegion($city, 'city');
+        $combinedDistrictCity = trim(implode(' ', array_filter([$cleanDistrict, $cleanCity]))) ?: null;
+
         $searchQueries = array_values(array_filter(array_unique([
-            $normalizedPostal !== '' ? trim((string) $postalCode) : null,
-            trim(implode(' ', array_filter([$district, $city]))) ?: null,
-            trim((string) $district) ?: null,
-            trim((string) $city) ?: null,
+            $cleanPostal,
+            $combinedDistrictCity,
+            $cleanDistrict,
+            $cleanCity,
         ])));
 
         if (empty($searchQueries)) {
@@ -202,9 +207,16 @@ class RajaOngkirService
             );
         }
 
+        $payload = $response->json();
+
+        // RajaOngkir Komerce returns HTTP 404 when a search keyword has no matches;
+        // treat that specific "not found" response as empty candidates so fallback queries can run.
+        if ($this->isDestinationNotFoundResponse($response, $payload)) {
+            return [];
+        }
+
         $this->guardApiResponse($response, 'destination search');
 
-        $payload = $response->json();
         $data = $payload['data'] ?? null;
 
         return is_array($data) ? $data : [];
@@ -506,6 +518,39 @@ class RajaOngkirService
         $clean = preg_replace('/\s*\(.*?\)\s*/', ' ', $clean);
         $clean = preg_replace('/\s+/', ' ', $clean);
         return trim((string) $clean);
+    }
+
+    protected function isDestinationNotFoundResponse($response, $payload): bool
+    {
+        if ($response->status() !== 404 || !is_array($payload) || !isset($payload['meta'])) {
+            return false;
+        }
+
+        $metaMessage = strtolower(trim((string) ($payload['meta']['message'] ?? '')));
+
+        return str_contains($metaMessage, 'not found');
+    }
+
+    protected function cleanSearchRegion(?string $value, string $type): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $clean = trim(preg_replace('/\s+/', ' ', $value) ?? '');
+        if ($clean === '') {
+            return null;
+        }
+
+        if ($type === 'district') {
+            $clean = preg_replace('/^(kec\.?|kecamatan)\s+/i', '', $clean);
+        } elseif ($type === 'city') {
+            $clean = preg_replace('/^(kota|kabupaten|kab\.?)\s+/i', '', $clean);
+        }
+
+        $clean = trim((string) $clean);
+
+        return $clean !== '' ? $clean : null;
     }
 
     protected function normalizeRegionName(?string $value): string
