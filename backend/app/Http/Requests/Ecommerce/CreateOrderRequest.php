@@ -22,7 +22,15 @@ class CreateOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'address_id' => ['required', 'integer'],
+            'address_id' => ['nullable', 'integer'],
+            'shipping_name' => ['required_without:address_id', 'nullable', 'string', 'max:255'],
+            'shipping_whatsapp' => ['required_without:address_id', 'nullable', 'string', 'max:50'],
+            'shipping_address' => ['required_without:address_id', 'nullable', 'string', 'max:1000'],
+            'shipping_village' => ['nullable', 'string', 'max:255'],
+            'shipping_kecamatan' => ['required_without:address_id', 'nullable', 'string', 'max:255'],
+            'shipping_city' => ['required_without:address_id', 'nullable', 'string', 'max:255'],
+            'shipping_province' => ['required_without:address_id', 'nullable', 'string', 'max:255'],
+            'shipping_postal_code' => ['required_without:address_id', 'nullable', 'string', 'max:20'],
             'shipping_method' => ['nullable', 'string', 'max:100'],
             'shipping_courier' => ['nullable', 'string', 'max:50'],
             'shipping_service' => ['nullable', 'string', 'max:50'],
@@ -59,8 +67,14 @@ class CreateOrderRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'address_id.required' => 'Alamat pengiriman wajib dipilih.',
             'address_id.integer' => 'ID alamat harus berupa integer.',
+            'shipping_name.required_without' => 'Nama penerima wajib diisi.',
+            'shipping_whatsapp.required_without' => 'Nomor WhatsApp wajib diisi.',
+            'shipping_address.required_without' => 'Alamat lengkap wajib diisi.',
+            'shipping_kecamatan.required_without' => 'Kecamatan wajib diisi.',
+            'shipping_city.required_without' => 'Kota atau kabupaten wajib diisi.',
+            'shipping_province.required_without' => 'Provinsi wajib diisi.',
+            'shipping_postal_code.required_without' => 'Kode pos wajib diisi.',
             'items.required' => 'Item pesanan tidak boleh kosong.',
             'items.array' => 'Item pesanan harus berupa array.',
             'items.min' => 'Item pesanan minimal harus memiliki 1 item.',

@@ -196,23 +196,48 @@ class OrderController extends Controller
     {
         $user = $request->user();
 
-        // 1. Verify Address Ownership & Existence
-        $address = CustomerAddress::find($request->address_id);
+        // 1. Resolve Shipping Address (from saved address_id or inline checkout address)
+        $address = null;
+        if ($request->filled('address_id')) {
+            $address = CustomerAddress::find($request->address_id);
 
-        if (!$address) {
-            return response()->json([
-                'message' => 'Alamat pengiriman tidak ditemukan.',
-            ], 404);
-        }
+            if (!$address) {
+                return response()->json([
+                    'message' => 'Alamat pengiriman tidak ditemukan.',
+                ], 404);
+            }
 
-        if ((int) $address->user_id !== (int) $user->id) {
-            return response()->json([
-                'message' => 'Anda tidak memiliki hak akses untuk menggunakan alamat ini.',
-            ], 403);
+            if ((int) $address->user_id !== (int) $user->id) {
+                return response()->json([
+                    'message' => 'Anda tidak memiliki hak akses untuk menggunakan alamat ini.',
+                ], 403);
+            }
+
+            $shippingInfo = [
+                'name' => $address->recipient_name,
+                'whatsapp' => $address->whatsapp,
+                'address' => $address->address,
+                'village' => $address->village,
+                'kecamatan' => $address->district,
+                'city' => $address->city,
+                'province' => $address->province,
+                'postal_code' => $address->postal_code,
+            ];
+        } else {
+            $shippingInfo = [
+                'name' => trim((string) $request->input('shipping_name')),
+                'whatsapp' => trim((string) $request->input('shipping_whatsapp')),
+                'address' => trim((string) $request->input('shipping_address')),
+                'village' => $request->filled('shipping_village') ? trim((string) $request->input('shipping_village')) : null,
+                'kecamatan' => trim((string) $request->input('shipping_kecamatan')),
+                'city' => trim((string) $request->input('shipping_city')),
+                'province' => trim((string) $request->input('shipping_province')),
+                'postal_code' => trim((string) $request->input('shipping_postal_code')),
+            ];
         }
 
         // 2. Process Order Atomically inside DB Transaction
-        $order = DB::transaction(function () use ($user, $address, $request) {
+        $order = DB::transaction(function () use ($user, $address, $shippingInfo, $request) {
             $itemsInput = $request->input('items', []);
 
             // Sort non-null variant IDs to lock in deterministic order to prevent race conditions / deadlocks
@@ -405,14 +430,14 @@ class OrderController extends Controller
             // Strictly calculate shipping cost on backend via RajaOngkir (never trust frontend shipping_cost or total)
             try {
                 $rateCalc = $this->shippingRateService->calculateExactRate(
-                    (string) $address->province,
+                    (string) $shippingInfo['province'],
                     $courierInput,
                     $serviceInput,
                     $shippingRateTotalWeight,
-                    $address->city,
-                    $address->postal_code,
-                    $address->village,
-                    $address->district,
+                    $shippingInfo['city'],
+                    $shippingInfo['postal_code'],
+                    $shippingInfo['village'],
+                    $shippingInfo['kecamatan'],
                     $address
                 );
             } catch (RajaOngkirException $e) {
@@ -458,13 +483,13 @@ class OrderController extends Controller
                 'shipping_courier' => $rateCalc['courier_name'],
                 'shipping_service' => $rateCalc['service_name'],
                 'shipping_etd' => $rateCalc['etd'],
-                'shipping_name' => $address->recipient_name,
-                'shipping_whatsapp' => $address->whatsapp,
-                'shipping_address' => $address->address,
-                'shipping_kecamatan' => $address->district,
-                'shipping_city' => $address->city,
-                'shipping_province' => $address->province,
-                'shipping_postal_code' => $address->postal_code,
+                'shipping_name' => $shippingInfo['name'],
+                'shipping_whatsapp' => $shippingInfo['whatsapp'],
+                'shipping_address' => $shippingInfo['address'],
+                'shipping_kecamatan' => $shippingInfo['kecamatan'],
+                'shipping_city' => $shippingInfo['city'],
+                'shipping_province' => $shippingInfo['province'],
+                'shipping_postal_code' => $shippingInfo['postal_code'],
                 'total_weight' => $totalOrderWeight,
                 'notes' => $request->notes,
                 'subtotal' => $orderSubtotal,
